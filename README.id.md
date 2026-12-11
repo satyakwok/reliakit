@@ -310,7 +310,7 @@ hanya yang kamu butuhkan:
 reliakit-primitives  = "1.0"
 reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
-reliakit-collections = "1.0"
+reliakit-collections = "1.1"
 reliakit-codec       = "1.0"
 reliakit-json        = "1.0"
 reliakit-csv         = "1.0"
@@ -322,7 +322,7 @@ reliakit-circuit     = "1.0"
 reliakit-ratelimit   = "1.0"
 reliakit-timeout     = "1.0"
 reliakit-core        = "1.0"
-reliakit-derive      = "1.0"
+reliakit-derive      = "1.1"
 reliakit-decide      = "1.0"
 ```
 

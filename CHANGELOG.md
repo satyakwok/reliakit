@@ -8,21 +8,26 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+## reliakit-collections 1.1.0 - 2026-12-11
+
 ### Added
 
-- `reliakit-collections`: `retain` methods across all bounded collections that 
-  atomically pre-validate size constraints to prevent dropping below `MIN`.
-- `reliakit-collections`: `drain` capabilities with strict guardrails: `BoundedVec` 
-  gains panic-free, overflow-safe range validation, while `BoundedSet`/`BoundedMap` 
-  expose all-or-nothing draining restricted to `MIN == 0` configurations at compile time.
-- `reliakit-collections`: `CollectionError::InvalidRange` to report malformed index bounds 
-  gracefully.
+- `retain` methods across all bounded collections that atomically pre-validate
+  size constraints to prevent dropping below `MIN`.
+- `drain` capabilities with strict guardrails: `BoundedVec` gains panic-free,
+  overflow-safe range validation, while `BoundedSet`/`BoundedMap` expose
+  all-or-nothing draining restricted to `MIN == 0` configurations at compile time.
+- `CollectionError::InvalidRange` to report malformed index bounds gracefully.
 
 ### Fixed
 
-- `reliakit-derive`: clippy `question_mark` lint on newer stable Rust.
-- `reliakit-collections`: `BoundedMap`/`BoundedSet` `drain` keeps the collection's
-  allocation, with tests.
+- `BoundedMap`/`BoundedSet` `drain` keeps the collection's allocation, with tests.
+
+## reliakit-derive 1.1.1 - 2026-12-11
+
+### Fixed
+
+- Clippy `question_mark` lint on newer stable Rust.
 
 ## reliakit 1.1.0 - 2026-06-21
 

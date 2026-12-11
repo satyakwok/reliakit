@@ -325,7 +325,7 @@ depend on just the ones you need:
 reliakit-primitives  = "1.1"
 reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
-reliakit-collections = "1.0"
+reliakit-collections = "1.1"
 reliakit-codec       = "1.0"
 reliakit-json        = "1.0"
 reliakit-csv         = "1.0"
