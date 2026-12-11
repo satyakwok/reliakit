@@ -667,13 +667,11 @@ fn validate(raw: Raw) -> Result<Parsed, String> {
                         raw_variant.name
                     ));
                 }
-                match raw_variant.shape {
-                    Ok(shape) => variants.push(Variant {
-                        name: raw_variant.name,
-                        shape,
-                    }),
-                    Err(message) => return Err(message),
-                }
+                let shape = raw_variant.shape?;
+                variants.push(Variant {
+                    name: raw_variant.name,
+                    shape,
+                });
             }
             if variants.is_empty() {
                 return Err("reliakit-derive cannot derive for an empty enum \
