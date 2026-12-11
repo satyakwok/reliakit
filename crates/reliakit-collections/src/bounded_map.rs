@@ -193,7 +193,9 @@ impl<K, V, const MAX: usize> BoundedMap<K, V, 0, MAX> {
     /// Removes all entries from the map and returns them as a `Vec<(K, V)>`,
     /// preserving insertion order. The map's allocation is retained.
     pub fn drain(&mut self) -> Vec<(K, V)> {
-        self.0.drain(..).collect()
+        let mut out = Vec::with_capacity(self.0.len());
+        out.append(&mut self.0);
+        out
     }
 }
 
@@ -402,7 +404,7 @@ mod tests {
 
         #[test]
         fn map_retain_can_filter_by_key() {
-            // Predicate uses only the key — proves key is accessible.
+            // Predicate uses only the key, which proves the key is accessible.
             let mut m: BoundedMap<&str, i32, 1, 10> =
                 BoundedMap::new(vec![("apple", 1), ("banana", 2), ("apricot", 3)]).unwrap();
             m.retain(|k, _v| k.starts_with('a')).unwrap();
@@ -411,7 +413,7 @@ mod tests {
 
         #[test]
         fn map_retain_can_filter_by_both_key_and_value() {
-            // Predicate uses both — proves both are accessible.
+            // Predicate uses both, which proves both are accessible.
             let mut m: BoundedMap<&str, i32, 1, 10> =
                 BoundedMap::new(vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)]).unwrap();
             m.retain(|k, v| k != &"b" && *v >= 2).unwrap();
@@ -492,7 +494,7 @@ mod tests {
 
         #[test]
         fn map_drain_can_be_called_multiple_times() {
-            // After drain, the map is reusable — can be filled and drained again.
+            // After drain, the map is reusable. It can be filled and drained again.
             let mut m: BoundedMap<&str, i32, 0, 10> = BoundedMap::new(vec![("a", 1)]).unwrap();
 
             let first = m.drain();
@@ -503,6 +505,17 @@ mod tests {
             let second = m.drain();
             assert_eq!(second, vec![("b", 2)]);
             assert!(m.is_empty());
+        }
+
+        #[test]
+        fn map_drain_retains_allocation() {
+            let mut m: BoundedMap<&str, i32, 0, 10> =
+                BoundedMap::new(vec![("a", 1), ("b", 2), ("c", 3)]).unwrap();
+            let before = m.0.capacity();
+            let drained = m.drain();
+            assert_eq!(drained, vec![("a", 1), ("b", 2), ("c", 3)]);
+            assert!(m.is_empty());
+            assert!(m.0.capacity() >= before);
         }
     }
 }
