@@ -2,7 +2,7 @@
 //!
 //! These exist because the crate is `#![no_std]` and the workspace convention
 //! keeps test code allocation-free as well. That rules out `std::time::Instant`
-//! (no clock dependency, by design — the breaker takes `now: u64` directly)
+//! (no clock dependency, by design: the breaker takes `now: u64` directly)
 //! and `Vec` (no allocator). The two helpers below cover the gap:
 //!
 //! - [`ManualClock`] gives tests a `u64` time source they fully control,
@@ -48,7 +48,7 @@ impl ManualClock {
 /// [`as_slice`](Self::as_slice) against an expected `&[(State, State)]`.
 ///
 /// Overflowing the capacity panics with a clear message rather than
-/// silently dropping transitions — bump [`CAP`] if you hit it.
+/// silently dropping transitions. Bump [`CAP`] if you hit it.
 const CAP: usize = 8;
 
 pub struct Log {
@@ -64,7 +64,7 @@ impl Log {
         }
     }
     pub fn push(&mut self, t: (State, State)) {
-        assert!(self.len < CAP, "Log overflow — bump CAP");
+        assert!(self.len < CAP, "Log overflow, bump CAP");
         self.buf[self.len] = t;
         self.len += 1;
     }

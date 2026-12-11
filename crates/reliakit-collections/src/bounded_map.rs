@@ -404,7 +404,7 @@ mod tests {
 
         #[test]
         fn map_retain_can_filter_by_key() {
-            // Predicate uses only the key — proves key is accessible.
+            // Predicate uses only the key, which proves the key is accessible.
             let mut m: BoundedMap<&str, i32, 1, 10> =
                 BoundedMap::new(vec![("apple", 1), ("banana", 2), ("apricot", 3)]).unwrap();
             m.retain(|k, _v| k.starts_with('a')).unwrap();
@@ -413,7 +413,7 @@ mod tests {
 
         #[test]
         fn map_retain_can_filter_by_both_key_and_value() {
-            // Predicate uses both — proves both are accessible.
+            // Predicate uses both, which proves both are accessible.
             let mut m: BoundedMap<&str, i32, 1, 10> =
                 BoundedMap::new(vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)]).unwrap();
             m.retain(|k, v| k != &"b" && *v >= 2).unwrap();
@@ -494,7 +494,7 @@ mod tests {
 
         #[test]
         fn map_drain_can_be_called_multiple_times() {
-            // After drain, the map is reusable — can be filled and drained again.
+            // After drain, the map is reusable. It can be filled and drained again.
             let mut m: BoundedMap<&str, i32, 0, 10> = BoundedMap::new(vec![("a", 1)]).unwrap();
 
             let first = m.drain();

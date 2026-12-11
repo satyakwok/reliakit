@@ -86,7 +86,7 @@ impl MacAddress {
     }
 }
 
-/// Converts one ASCII hex digit to its 0–15 value.
+/// Converts one ASCII hex digit to its 0-15 value.
 fn hex_digit(b: u8) -> PrimitiveResult<u8> {
     match b {
         b'0'..=b'9' => Ok(b - b'0'),

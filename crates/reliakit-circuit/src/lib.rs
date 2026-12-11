@@ -642,7 +642,7 @@ mod tests {
         #[test]
         fn intermittent_success_resets_failure_count() {
             // Specific to CircuitBreaker: a success in Closed resets `failures`.
-            // RollingBreaker doesn't have this property — its window only slides.
+            // RollingBreaker doesn't have this property. Its window only slides.
             let clock = ManualClock::new();
             let mut b = CircuitBreaker::new(2, 100);
             let mut log = Log::new();
