@@ -193,7 +193,9 @@ impl<K, V, const MAX: usize> BoundedMap<K, V, 0, MAX> {
     /// Removes all entries from the map and returns them as a `Vec<(K, V)>`,
     /// preserving insertion order. The map's allocation is retained.
     pub fn drain(&mut self) -> Vec<(K, V)> {
-        self.0.drain(..).collect()
+        let mut out = Vec::with_capacity(self.0.len());
+        out.append(&mut self.0);
+        out
     }
 }
 
@@ -503,6 +505,17 @@ mod tests {
             let second = m.drain();
             assert_eq!(second, vec![("b", 2)]);
             assert!(m.is_empty());
+        }
+
+        #[test]
+        fn map_drain_retains_allocation() {
+            let mut m: BoundedMap<&str, i32, 0, 10> =
+                BoundedMap::new(vec![("a", 1), ("b", 2), ("c", 3)]).unwrap();
+            let before = m.0.capacity();
+            let drained = m.drain();
+            assert_eq!(drained, vec![("a", 1), ("b", 2), ("c", 3)]);
+            assert!(m.is_empty());
+            assert!(m.0.capacity() >= before);
         }
     }
 }
