@@ -78,7 +78,7 @@ embedded, dan deterministik untuk dites.
 - **Validasi sekali, di boundary.** Buat nilai bertipe di tempat data masuk ke
   program (config, request, CLI, environment) dan jangan pernah cek ulang lagi.
 - **Bikin state tidak valid susah direpresentasikan.** Sebuah `Port` selalu
-  `1..=65535`; sebuah `BoundedStr<3, 32>` selalu punya 3–32 karakter. Signature
+  `1..=65535`; sebuah `BoundedStr<3, 32>` selalu punya 3-32 karakter. Signature
   tipenya mendokumentasikan sekaligus menegakkan aturannya untuk kamu.
 - **Berhenti membocorkan secret.** Bungkus nilai sensitif dengan `Secret<T>` /
   `SecretString` supaya tampil sebagai `[REDACTED]` di `Debug`, `Display`, log,
