@@ -37,6 +37,29 @@ crate `reliakit-*` lain; ada cek CI yang menggagalkan build kalau ada dependency
 pihak ketiga muncul), `#![forbid(unsafe_code)]`, dan bisa dipakai sendiri. Kamu
 mengadopsi **satu crate per waktu**, bukan sebuah framework.
 
+## Mulai dari sini
+
+Punya masalah tertentu? [Cookbook](docs/cookbook/README.md) memetakannya ke sebuah
+crate dan contoh benar yang paling kecil.
+
+| Masalah | Pakai |
+|---|---|
+| Validasi input dari luar | [`reliakit-primitives`](crates/reliakit-primitives), [`reliakit-validate`](crates/reliakit-validate) |
+| Jauhkan secret dari log | [`reliakit-secret`](crates/reliakit-secret) |
+| Retry operasi yang bisa gagal | [`reliakit-retry`](crates/reliakit-retry), [`reliakit-backoff`](crates/reliakit-backoff) |
+| Batasi seberapa cepat worker jalan | [`reliakit-ratelimit`](crates/reliakit-ratelimit) |
+| Encode data secara deterministik | [`reliakit-codec`](crates/reliakit-codec) |
+| Berhenti memanggil dependency yang sedang gagal | [`reliakit-circuit`](crates/reliakit-circuit) |
+| Beri operasi batas waktu | [`reliakit-timeout`](crates/reliakit-timeout) |
+| Parse JSON atau CSV yang ketat dan dibatasi | [`reliakit-json`](crates/reliakit-json), [`reliakit-csv`](crates/reliakit-csv) |
+| Batasi jumlah pekerjaan yang jalan bersamaan | [`reliakit-bulkhead`](crates/reliakit-bulkhead) |
+| Gabungkan cek untuk endpoint health | [`reliakit-health`](crates/reliakit-health) |
+| Timbang sinyal jadi keputusan yang bisa dijelaskan | [`reliakit-decide`](crates/reliakit-decide) |
+| Batasi queue, buffer, atau cache | [`reliakit-collections`](crates/reliakit-collections) |
+
+Untuk memilih di antara blok-blok resilience, lihat
+[Blok resilience mana yang saya pakai?](#blok-resilience-mana-yang-saya-pakai) di bawah.
+
 ## Contoh 30 detik
 
 Retry operasi yang labil pakai backoff, tanpa runtime, tanpa sleep, tanpa
@@ -61,7 +84,7 @@ assert_eq!(result.unwrap(), 42);
 
 ```toml
 [dependencies]
-reliakit-retry = "1"
+reliakit-retry = "1.1"
 ```
 
 ## Apa bedanya
@@ -290,7 +313,7 @@ aktifkan hanya bagian yang kamu mau:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.0", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.1", features = ["ratelimit", "secret"] }
 ```
 
 ```rust
@@ -307,18 +330,18 @@ hanya yang kamu butuhkan:
 
 ```toml
 [dependencies]
-reliakit-primitives  = "1.0"
+reliakit-primitives  = "1.1"
 reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
 reliakit-collections = "1.1"
 reliakit-codec       = "1.0"
 reliakit-json        = "1.0"
 reliakit-csv         = "1.0"
-reliakit-backoff     = "1.0"
-reliakit-retry       = "1.0"
-reliakit-bulkhead    = "1.0"
+reliakit-backoff     = "1.1"
+reliakit-retry       = "1.1"
+reliakit-bulkhead    = "1.1"
 reliakit-health      = "1.0"
-reliakit-circuit     = "1.0"
+reliakit-circuit     = "1.1"
 reliakit-ratelimit   = "1.0"
 reliakit-timeout     = "1.0"
 reliakit-core        = "1.0"

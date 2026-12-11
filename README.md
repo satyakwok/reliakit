@@ -83,7 +83,7 @@ assert_eq!(result.unwrap(), 42);
 
 ```toml
 [dependencies]
-reliakit-retry = "1"
+reliakit-retry = "1.1"
 ```
 
 ## How it's different
