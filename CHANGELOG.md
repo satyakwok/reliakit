@@ -18,6 +18,12 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 - `reliakit-collections`: `CollectionError::InvalidRange` to report malformed index bounds 
   gracefully.
 
+### Fixed
+
+- `reliakit-derive`: clippy `question_mark` lint on newer stable Rust.
+- `reliakit-collections`: `BoundedMap`/`BoundedSet` `drain` keeps the collection's
+  allocation, with tests.
+
 ## reliakit 1.1.0 - 2026-06-21
 
 ### Added
