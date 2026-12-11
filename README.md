@@ -99,7 +99,7 @@ dependency-free, portable to embedded targets, and deterministic to test.
 - **Validate once, at the boundary.** Construct a typed value where data enters
   your program (config, request, CLI, environment) and never re-check it again.
 - **Make invalid states hard to represent.** A `Port` is always `1..=65535`; a
-  `BoundedStr<3, 32>` always has 3–32 characters. The type signature documents
+  `BoundedStr<3, 32>` always has 3-32 characters. The type signature documents
   and enforces the rule for you.
 - **Stop leaking secrets.** Wrap sensitive values in `Secret<T>` / `SecretString`
   so they render as `[REDACTED]` in `Debug`, `Display`, logs, and error reports.
