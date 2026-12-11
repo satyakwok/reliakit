@@ -11,9 +11,6 @@ updates:
     labels:
       - "dependencies"
       - "rust"
-    commit-message:
-      prefix: "chore"
-      include: "scope"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -25,9 +22,6 @@ updates:
     labels:
       - "dependencies"
       - "github-actions"
-    commit-message:
-      prefix: "ci"
-      include: "scope"
     ignore:
       # Removed in favor of plain rustup shell commands; do not re-introduce.
       - dependency-name: "dtolnay/rust-toolchain"
