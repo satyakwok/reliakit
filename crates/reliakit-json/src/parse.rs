@@ -72,6 +72,12 @@ fn line_column(input: &[u8], offset: usize) -> (usize, usize) {
     (line, column)
 }
 
+/// Byte range of a token in the input.
+struct Span {
+    start: usize,
+    end: usize,
+}
+
 struct Parser<'a> {
     input: &'a [u8],
     pos: usize,
@@ -288,92 +294,84 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_string(
+    /// The single walk over a string token. Validates escapes, control
+    /// characters and limits. If `out` is `Some`, it also materializes the
+    /// decoded text; with `None` nothing is allocated.
+    fn walk_string(
         &mut self,
+        mut out: Option<&mut String>,
         max_bytes: usize,
         limit_kind: JsonLimitKind,
-    ) -> Result<String, JsonError> {
+    ) -> Result<(), JsonError> {
         self.bump(); // consume opening '"'
-        let mut out = String::new();
+        let mut decoded = 0usize; // always equal to what `out.len()` would be
 
         loop {
             match self.peek() {
                 None => return Err(self.error(JsonErrorKind::UnexpectedEof)),
                 Some(b'"') => {
                     self.bump();
-                    self.decoded_string_bytes = self.decoded_string_bytes.saturating_add(out.len());
+                    self.decoded_string_bytes = self.decoded_string_bytes.saturating_add(decoded);
                     if self.decoded_string_bytes > self.limits.max_total_decoded_string_bytes() {
                         return Err(self.limit(JsonLimitKind::TotalDecodedStringBytes));
                     }
-                    return Ok(out);
+                    return Ok(());
                 }
                 Some(b'\\') => {
                     self.bump();
-                    self.parse_escape(&mut out)?;
+                    let c = self.parse_escape()?;
+                    decoded += c.len_utf8();
+                    if let Some(o) = out.as_deref_mut() {
+                        o.push(c);
+                    }
                 }
                 Some(b) if b < 0x20 => {
                     return Err(self.error(JsonErrorKind::UnescapedControlCharacter));
                 }
                 Some(b) => {
                     let len = utf8_len(b);
-                    // Input is validated UTF-8, so this slice is a whole scalar.
-                    let scalar = &self.input[self.pos..self.pos + len];
-                    out.push_str(core::str::from_utf8(scalar).expect("validated UTF-8"));
+                    if let Some(o) = out.as_deref_mut() {
+                        // Input is validated UTF-8, so this slice is a whole scalar.
+                        let scalar = &self.input[self.pos..self.pos + len];
+                        o.push_str(core::str::from_utf8(scalar).expect("validated UTF-8"));
+                    }
+                    decoded += len;
                     for _ in 0..len {
                         self.bump();
                     }
                 }
             }
 
-            if out.len() > max_bytes {
+            if decoded > max_bytes {
                 return Err(self.limit(limit_kind));
             }
         }
     }
 
-    fn parse_escape(&mut self, out: &mut String) -> Result<(), JsonError> {
-        match self.peek() {
-            None => Err(self.error(JsonErrorKind::UnexpectedEof)),
-            Some(b'"') => {
-                out.push('"');
-                self.bump();
-                Ok(())
-            }
-            Some(b'\\') => {
-                out.push('\\');
-                self.bump();
-                Ok(())
-            }
-            Some(b'/') => {
-                out.push('/');
-                self.bump();
-                Ok(())
-            }
-            Some(b'b') => {
-                out.push('\u{08}');
-                self.bump();
-                Ok(())
-            }
-            Some(b'f') => {
-                out.push('\u{0C}');
-                self.bump();
-                Ok(())
-            }
-            Some(b'n') => {
-                out.push('\n');
-                self.bump();
-                Ok(())
-            }
-            Some(b'r') => {
-                out.push('\r');
-                self.bump();
-                Ok(())
-            }
-            Some(b't') => {
-                out.push('\t');
-                self.bump();
-                Ok(())
-            }
+    /// Decode mode: runs the walk and materializes the `String`.
+    fn parse_string(
+        &mut self,
+        max_bytes: usize,
+        limit_kind: JsonLimitKind,
+    ) -> Result<String, JsonError> {
+        let mut out = String::new();
+        self.walk_string(Some(&mut out), max_bytes, limit_kind)?;
+        Ok(out)
+    }
+
+    /// Decodes a single escape (the leading `\` is already consumed) and
+    /// returns the resulting char.
+    fn parse_escape(&mut self) -> Result<char, JsonError> {
+        let c = match self.peek() {
+            None => return Err(self.error(JsonErrorKind::UnexpectedEof)),
+            Some(b'"') => '"',
+            Some(b'\\') => '\\',
+            Some(b'/') => '/',
+            Some(b'b') => '\u{08}',
+            Some(b'f') => '\u{0C}',
+            Some(b'n') => '\n',
+            Some(b'r') => '\r',
+            Some(b't') => '\t',
             Some(b'u') => {
                 self.bump();
                 let hi = self.parse_hex4()?;
@@ -392,17 +390,21 @@ impl<'a> Parser<'a> {
                         return Err(self.error(JsonErrorKind::LoneSurrogate));
                     }
                     let scalar = 0x10000 + (((hi as u32) - 0xD800) << 10) + ((lo as u32) - 0xDC00);
-                    out.push(char::from_u32(scalar).expect("valid scalar from surrogate pair"));
-                    Ok(())
+                    return Ok(
+                        char::from_u32(scalar).expect("valid scalar from surrogate pair")
+                    );
                 } else if (0xDC00..=0xDFFF).contains(&hi) {
-                    Err(self.error(JsonErrorKind::LoneSurrogate))
+                    return Err(self.error(JsonErrorKind::LoneSurrogate));
                 } else {
-                    out.push(char::from_u32(hi as u32).expect("non-surrogate is a valid scalar"));
-                    Ok(())
+                    return Ok(
+                        char::from_u32(hi as u32).expect("non-surrogate is a valid scalar")
+                    );
                 }
             }
-            Some(_) => Err(self.error(JsonErrorKind::InvalidEscape)),
-        }
+            Some(_) => return Err(self.error(JsonErrorKind::InvalidEscape)),
+        };
+        self.bump(); // simple escapes: consume the escape letter
+        Ok(c)
     }
 
     fn parse_hex4(&mut self) -> Result<u16, JsonError> {
@@ -422,7 +424,9 @@ impl<'a> Parser<'a> {
         Ok(value)
     }
 
-    fn parse_number(&mut self) -> Result<JsonValue, JsonError> {
+    /// The single walk over a number token. Validates length and grammar,
+    /// and returns the token span without allocating.
+    fn walk_number(&mut self) -> Result<Span, JsonError> {
         let start = self.pos;
         let start_line = self.line;
         let start_column = self.column;
@@ -451,6 +455,17 @@ impl<'a> Parser<'a> {
                 start_column,
             ));
         }
+        Ok(Span {
+            start,
+            end: self.pos,
+        })
+    }
+
+    /// Decode mode: runs the walk, then materializes the number.
+    fn parse_number(&mut self) -> Result<JsonValue, JsonError> {
+        let span = self.walk_number()?;
+        let text = core::str::from_utf8(&self.input[span.start..span.end])
+            .expect("validated UTF-8");
         Ok(JsonValue::Number(JsonNumber::from_validated(
             text.to_string(),
         )))
