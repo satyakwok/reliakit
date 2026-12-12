@@ -358,7 +358,7 @@ supported Rust version is **1.85**.
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Canonical binary encoding/decoding | You need deterministic bytes (cache keys, fixtures, framing). | Published (1.1) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | Strict, deterministic JSON + typed encode/decode | You parse untrusted JSON or need predictable output. | Published (1.0) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | Strict, deterministic CSV + typed encode/decode | You parse untrusted CSV or need reproducible output. | Published (1.0) |
-| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | You split data for deduplication, backup, or sync and need the same chunks every time. | Not yet published (0.1) |
+| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | You split data for deduplication, backup, or sync and need the same chunks every time. | Published (0.1) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Retry backoff delays + jitter | You retry an operation and want explicit spacing. | Published (1.1) |
 | [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Runtime-agnostic retry helper (sync + async) | You retry fallible operations and want attempt limits, backoff, and an error classifier without forcing a runtime. | Published (1.1) |
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | You cap how many operations run at once and shed the rest. | Published (1.1) |
