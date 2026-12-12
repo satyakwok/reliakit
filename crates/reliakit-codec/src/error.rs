@@ -18,6 +18,8 @@ pub enum CodecErrorKind {
     WriteFailed,
     /// The reader failed for a reason other than end of input.
     ReadFailed,
+    /// A decoded length is over a caller-supplied decode limit.
+    LimitExceeded,
 }
 
 /// Error returned by canonical encoding and decoding operations.
@@ -72,6 +74,11 @@ impl CodecError {
     /// Writer failed to accept bytes.
     pub const fn write_failed() -> Self {
         Self::new(CodecErrorKind::WriteFailed, "failed to write encoded bytes")
+    }
+
+    /// Decoded length is over a caller-supplied decode limit.
+    pub const fn limit_exceeded(message: &'static str) -> Self {
+        Self::new(CodecErrorKind::LimitExceeded, message)
     }
 
     /// Reader failed for a reason other than end of input.

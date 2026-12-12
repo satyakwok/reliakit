@@ -19,4 +19,23 @@
 # field shape) and the compile-fail harness. This narrow rule excludes only the
 # `&& -> ||` operator mutants in `named_fields`; every other mutant there is
 # still generated and must be caught.
-exclude_re = ['replace && with \|\| in named_fields']
+#
+# The remaining exclusions are in reliakit-codec. Each names one function and
+# one replacement, so every other mutant of these functions is still generated.
+#
+#  - `DecodeSource::claim_len` -> `Ok(())`: the provided default body already
+#    is `Ok(())` (it accepts every count), so the mutant is the same function.
+#    Strictly equivalent. The overriding `LimitedReader::claim_len` is a
+#    different function and stays fully mutated.
+#  - `DecodeSource::claim_bytes` -> `Ok(())`: same as above, for the provided
+#    default that accepts every byte length. Strictly equivalent.
+#  - `tests::assert_bytes` -> `()`: a helper inside the crate's own test module
+#    that asserts exact bytes and a roundtrip. Emptying it only removes
+#    assertions, and no test checks that a test helper asserts, so nothing can
+#    fail. It is test code, not crate behavior.
+exclude_re = [
+    'replace && with \|\| in named_fields',
+    'reliakit-codec/src/decode\.rs.*replace DecodeSource::claim_len -> Result<\(\), CodecError> with Ok\(\(\)\)',
+    'reliakit-codec/src/decode\.rs.*replace DecodeSource::claim_bytes -> Result<\(\), CodecError> with Ok\(\(\)\)',
+    'reliakit-codec/src/lib\.rs.*replace tests::assert_bytes with \(\)',
+]
