@@ -91,12 +91,20 @@ if !deadline.is_expired(now) {
 
 | Method | Result |
 |---|---|
-| `expiry()` | `start + budget` (saturating) |
-| `remaining(now)` | `expiry - now`, saturating to `0` once expired |
-| `elapsed(now)` | `now - start`, saturating to `0` before `start` |
-| `is_expired(now)` | `now >= expiry` (a zero budget expires immediately) |
-| `check(now)` | `Some(remaining)` while live, else `None` |
-| `clamp(now, d)` | `min(d, remaining(now))` |
+| `Timeout::new(budget: u64) -> Timeout` | A reusable budget (const fn) |
+| `Timeout::start(now: u64) -> Deadline` | A deadline that starts at `now` |
+| `Deadline::new(start: u64, budget: u64) -> Deadline` | A deadline built directly (const fn) |
+| `expiry() -> u64` | `start + budget` (saturating) |
+| `remaining(now: u64) -> u64` | `expiry - now`, saturating to `0` once expired |
+| `elapsed(now: u64) -> u64` | `now - start`, saturating to `0` before `start` |
+| `is_expired(now: u64) -> bool` | `now >= expiry` (a zero budget expires immediately) |
+| `check(now: u64) -> Option<u64>` | `Some(remaining)` while live, else `None` |
+| `allows(now: u64, duration: u64) -> bool` | Whether `duration` fits in the time that remains |
+| `clamp(now: u64, duration: u64) -> u64` | `min(duration, remaining(now))` |
+
+Time is a plain `u64` tick in a unit you choose (milliseconds is typical), and
+`budget`, `start`, `duration` and every `now` use that same unit. These methods do not take
+`std::time::Instant` or `Duration`.
 
 ## Feature Flags
 

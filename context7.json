@@ -1,0 +1,24 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Reliakit",
+  "description": "Zero-dependency, no_std-friendly Rust crates for reliable software: validated primitives, redacted secrets, bounded collections, strict JSON and CSV, deterministic encoding, content-defined chunking, and runtime-agnostic resilience.",
+  "excludeFolders": ["docs/rfcs", "benches", "assets", ".github"],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "RELEASING.md",
+    "GOVERNANCE.md",
+    "BENCHMARKS.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "README.id.md"
+  ],
+  "rules": [
+    "reliakit-circuit, reliakit-ratelimit and reliakit-timeout take time as a plain u64 tick in a unit the caller chooses (milliseconds is typical). Do not pass std::time::Instant or Duration to them.",
+    "reliakit-backoff and reliakit-retry express delays as core::time::Duration.",
+    "The retry helpers never sleep by themselves. Pass your own sleep function to retry_with_sleep, or your runtime's async sleep to retry_async.",
+    "CircuitBreaker and RateLimiter are plain values and are not internally synchronized. Wrap them in your own lock to share them across threads or tasks.",
+    "For untrusted input, use the limit-aware APIs: JsonLimits in reliakit-json, the _with_limits functions in reliakit-csv and reliakit-codec.",
+    "For no_std, set default-features = false and enable the alloc feature where the crate has one."
+  ]
+}
