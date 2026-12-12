@@ -8,6 +8,8 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+## reliakit 1.2.0 - 2026-12-13
+
 ### Added
 
 - `reliakit`: a `chunk` feature that re-exports `reliakit-chunk` as
