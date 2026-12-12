@@ -20,6 +20,8 @@ satu crate per waktu.
 [![Last commit](https://img.shields.io/github/last-commit/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/commits/main)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/reliakit)
 
+<!-- ANCHOR: what -->
+
 Reliakit adalah workspace berisi crate kecil dan fokus untuk membangun software
 Rust yang andal: CLI, service, bot, library, dan tool infrastruktur. Ide intinya
 sederhana: **validasi dan batasi data di boundary, lalu bawa invariant yang
@@ -37,7 +39,11 @@ crate `reliakit-*` lain; ada cek CI yang menggagalkan build kalau ada dependency
 pihak ketiga muncul), `#![forbid(unsafe_code)]`, dan bisa dipakai sendiri. Kamu
 mengadopsi **satu crate per waktu**, bukan sebuah framework.
 
+<!-- ANCHOR_END: what -->
+
 ## Mulai dari sini
+
+Baca dokumentasinya di [reliakit.satyakwok.dev](https://reliakit.satyakwok.dev).
 
 Punya masalah tertentu? [Cookbook](docs/cookbook/README.md) memetakannya ke sebuah
 crate dan contoh benar yang paling kecil.
@@ -307,6 +313,8 @@ dilewati sepenuhnya) dan `explain()` untuk alasan kenapa sebuah pilihan menang,
 berguna untuk request routing, memilih backend, atau menentukan kapan sebuah agent
 harus memanggil LLM. Input sama, keputusan sama, setiap saat.
 
+<!-- ANCHOR: install -->
+
 ## Mulai cepat / instalasi
 
 Cara tercepat masuk adalah lewat umbrella crate `reliakit`, yang me-re-export
@@ -355,6 +363,8 @@ reliakit-decide      = "1.0"
 Setiap crate independen; kebanyakan project memakai dua atau tiga. Minimum
 supported Rust version adalah **1.85**.
 
+<!-- ANCHOR_END: install -->
+
 ## Ringkasan crate
 
 | Crate | Tujuan | Pakai saat | Status |
@@ -401,6 +411,8 @@ timeout membatasi berapa lama kamu menunggu.
 - **Integrasi yang di-gate feature**: tautan antar-crate (misalnya codec ↔
   primitives, JSON ↔ validate) adalah feature opt-in, tidak pernah default.
 
+<!-- ANCHOR: when -->
+
 ## Kapan memakai Reliakit
 
 - Memvalidasi config, flag CLI, environment, atau payload request di boundary.
@@ -424,6 +436,10 @@ kalau kamu butuh:
 - validator domain-specific di luar pengecekan Reliakit yang sengaja dibuat sempit
   (validation `Email`/`HttpUrl`-nya pragmatis, bukan implementasi RFC penuh).
 
+<!-- ANCHOR_END: when -->
+
+<!-- ANCHOR: no_std -->
+
 ## Feature flags & `no_std`
 
 Reliakit ramah `no_std` di tempat yang masuk akal, tapi detailnya berbeda per
@@ -446,6 +462,8 @@ crate; cek README tiap crate untuk flag yang tepat.
 - **`reliakit-derive` adalah crate proc-macro.** Ia jalan saat compile time di
   host, jadi diskusi `no_std`/`alloc` yang biasa tidak berlaku untuknya; kode yang
   dihasilkannya mewarisi dukungan `no_std` dari crate trait-nya.
+
+<!-- ANCHOR_END: no_std -->
 
 ## Minimum Supported Rust Version (MSRV)
 

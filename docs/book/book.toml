@@ -1,0 +1,26 @@
+[book]
+title = "Reliakit"
+description = "Zero-dependency, no_std-friendly Rust crates for reliable software."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+# Two renderers, so the output is split into book/html (the site) and
+# book/markdown (every page with its includes resolved, used by the workflow to
+# assemble llms-full.txt).
+[output.html]
+site-url = "/"
+git-repository-url = "https://github.com/satyakwok/reliakit"
+# Keep quotes and apostrophes as written, so the rules on the "For AI agents"
+# page stay byte-for-byte equal to context7.json.
+smart-punctuation = false
+
+# The examples depend on reliakit crates, which the Rust Playground does not
+# have, and running them would send code to a third-party service.
+[output.html.playground]
+runnable = false
+
+[output.markdown]

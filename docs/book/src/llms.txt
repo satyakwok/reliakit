@@ -1,0 +1,63 @@
+# Reliakit
+
+> Zero-dependency, no_std-friendly Rust crates for reliable software: validated primitives, redacted secrets, bounded collections, strict JSON and CSV, deterministic encoding, content-defined chunking, and runtime-agnostic resilience.
+
+Reliakit is a workspace of small, independent Rust crates that validate and constrain data at the boundary and provide resilience building blocks (retry, backoff, circuit breaker, rate limiter, bulkhead, timeout) as plain values with no runtime, no hidden threads and no third-party dependencies. Every crate forbids unsafe code, most build without std, and each one can be adopted on its own or through the reliakit umbrella crate.
+
+## Rules
+
+- reliakit-circuit, reliakit-ratelimit and reliakit-timeout take time as a plain u64 tick in a unit the caller chooses (milliseconds is typical). Do not pass std::time::Instant or Duration to them.
+- reliakit-backoff and reliakit-retry express delays as core::time::Duration.
+- The retry helpers never sleep by themselves. Pass your own sleep function to retry_with_sleep, or your runtime's async sleep to retry_async.
+- CircuitBreaker and RateLimiter are plain values and are not internally synchronized. Wrap them in your own lock to share them across threads or tasks.
+- For untrusted input, use the limit-aware APIs: JsonLimits in reliakit-json, the _with_limits functions in reliakit-csv and reliakit-codec.
+- For no_std, set default-features = false and enable the alloc feature where the crate has one.
+
+## Docs
+
+- [Introduction](https://reliakit.satyakwok.dev/index.html): What reliakit is, when to use it, how to install it, and how no_std support works.
+- [For AI agents](https://reliakit.satyakwok.dev/ai-agents.html): The usage rules above, with pointers to the machine-readable files.
+
+## Crates
+
+- [reliakit](https://reliakit.satyakwok.dev/crates/reliakit.html): Umbrella crate that re-exports every building block behind a feature flag.
+- [reliakit-primitives](https://reliakit.satyakwok.dev/crates/reliakit-primitives.html): Validated primitive types such as Email, Port, Percent and BoundedStr.
+- [reliakit-secret](https://reliakit.satyakwok.dev/crates/reliakit-secret.html): Secret wrappers that redact their value in Debug and Display output.
+- [reliakit-validate](https://reliakit.satyakwok.dev/crates/reliakit-validate.html): Validation trait and an error type that collects every field violation.
+- [reliakit-collections](https://reliakit.satyakwok.dev/crates/reliakit-collections.html): Bounded collection types with size limits enforced at construction.
+- [reliakit-codec](https://reliakit.satyakwok.dev/crates/reliakit-codec.html): Canonical binary encoding and strict decoding with deterministic bytes.
+- [reliakit-json](https://reliakit.satyakwok.dev/crates/reliakit-json.html): Strict, bounded JSON parsing with deterministic output and typed encode and decode.
+- [reliakit-csv](https://reliakit.satyakwok.dev/crates/reliakit-csv.html): Strict, bounded CSV reading with a deterministic writer and typed encode and decode.
+- [reliakit-chunk](https://reliakit.satyakwok.dev/crates/reliakit-chunk.html): Content-defined chunking (FastCDC 2020) for deduplication, backup and sync.
+- [reliakit-backoff](https://reliakit.satyakwok.dev/crates/reliakit-backoff.html): Retry backoff delay schedules with optional jitter.
+- [reliakit-retry](https://reliakit.satyakwok.dev/crates/reliakit-retry.html): Runtime-agnostic retry helper with sync and async entry points that never sleeps by itself.
+- [reliakit-bulkhead](https://reliakit.satyakwok.dev/crates/reliakit-bulkhead.html): Concurrency limiter that caps in-flight operations and sheds the rest.
+- [reliakit-health](https://reliakit.satyakwok.dev/crates/reliakit-health.html): Health status type and a criticality-aware aggregator for health endpoints.
+- [reliakit-circuit](https://reliakit.satyakwok.dev/crates/reliakit-circuit.html): Clock-agnostic circuit breaker state machine.
+- [reliakit-ratelimit](https://reliakit.satyakwok.dev/crates/reliakit-ratelimit.html): Clock-agnostic token-bucket rate limiter.
+- [reliakit-timeout](https://reliakit.satyakwok.dev/crates/reliakit-timeout.html): Deadlines and time budgets driven by a caller-supplied tick.
+- [reliakit-core](https://reliakit.satyakwok.dev/crates/reliakit-core.html): Shared Clock trait with manual and monotonic clocks.
+- [reliakit-derive](https://reliakit.satyakwok.dev/crates/reliakit-derive.html): Derive macros for the codec and JSON traits.
+- [reliakit-decide](https://reliakit.satyakwok.dev/crates/reliakit-decide.html): Deterministic utility-based decision engine with explanations.
+
+## Cookbook
+
+- [Cookbook](https://reliakit.satyakwok.dev/cookbook/index.html): Index that maps common reliability problems to the crate and recipe that solves them.
+- [Validate input at the boundary](https://reliakit.satyakwok.dev/cookbook/validate-input-at-the-boundary.html): Reject malformed external input at the edge.
+- [Redact secrets in logs](https://reliakit.satyakwok.dev/cookbook/redact-secrets-in-logs.html): Keep credentials out of logs and panics.
+- [Retry with backoff](https://reliakit.satyakwok.dev/cookbook/retry-with-backoff.html): Retry a flaky call without a runtime.
+- [Rate-limit a worker](https://reliakit.satyakwok.dev/cookbook/rate-limit-a-worker.html): Cap how fast a worker calls something.
+- [Deterministic encode/decode for signing](https://reliakit.satyakwok.dev/cookbook/deterministic-codec-for-signing.html): Hash or sign data with a stable byte layout.
+- [Circuit breaker for a flaky service](https://reliakit.satyakwok.dev/cookbook/circuit-breaker-for-flaky-service.html): Stop calling a dependency that is already failing.
+- [Bound an operation with a deadline](https://reliakit.satyakwok.dev/cookbook/timeout-operation.html): Give a whole operation a time budget.
+- [Strict JSON at the boundary](https://reliakit.satyakwok.dev/cookbook/strict-json-boundary.html): Parse untrusted JSON strictly and bounded.
+- [CSV import with limits](https://reliakit.satyakwok.dev/cookbook/csv-import-with-limits.html): Import untrusted CSV with size caps.
+- [Limit concurrency with a bulkhead](https://reliakit.satyakwok.dev/cookbook/limit-concurrency-with-a-bulkhead.html): Cap concurrent in-flight work, shed when full.
+- [Aggregate checks for a health endpoint](https://reliakit.satyakwok.dev/cookbook/health-check-endpoint.html): Roll up dependency checks for a /health endpoint.
+- [Make a graded, explainable decision](https://reliakit.satyakwok.dev/cookbook/graded-explainable-decision.html): Pick an option by weighing signals, with an explanation.
+- [Chunk data for deduplication](https://reliakit.satyakwok.dev/cookbook/chunk-data-for-deduplication.html): Split data so an edit changes only nearby chunks.
+- [Bound a buffer so it cannot grow without limit](https://reliakit.satyakwok.dev/cookbook/bound-a-buffer.html): Keep a queue or cache from growing without limit.
+
+## Optional
+
+- [llms-full.txt](https://reliakit.satyakwok.dev/llms-full.txt): Every page of this site concatenated into one Markdown file.
