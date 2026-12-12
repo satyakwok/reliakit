@@ -24,6 +24,7 @@ for you.
 | Cap concurrent in-flight work, shed when full | `reliakit-bulkhead` | [Limit concurrency with a bulkhead](limit-concurrency-with-a-bulkhead.md) |
 | Roll up dependency checks for a `/health` endpoint | `reliakit-health` | [Aggregate checks for a health endpoint](health-check-endpoint.md) |
 | Pick an option by weighing signals, with an explanation | `reliakit-decide` | [Make a graded, explainable decision](graded-explainable-decision.md) |
+| Split data so an edit changes only nearby chunks | `reliakit-chunk` | [Chunk data for deduplication](chunk-data-for-deduplication.md) |
 | Keep a queue or cache from growing without limit | `reliakit-collections` | [Bound a buffer so it cannot grow without limit](bound-a-buffer.md) |
 
 For the remaining crates (`reliakit-core`'s clock abstraction, the `reliakit`

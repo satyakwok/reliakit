@@ -17,6 +17,16 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   object keys are decoded eagerly so duplicate keys are rejected identically to
   `parse`. Cumulative limits trip during the scan even without decoding. Includes
   a `stream` example (`cargo run -p reliakit-json --example stream`).
+- `reliakit-chunk` 0.1.0, a new crate for content-defined chunking with FastCDC
+  2020. Cut points equal those of the `fastcdc` crate's `v2020` module for the
+  same sizes, normalization level and seed, and are permanent within a major
+  version. `ChunkConfig` validates sizes through `Result` and offers the
+  `avg_4k`, `avg_16k` and `avg_64k` presets. `GearTable` provides the default
+  table, `with_seed` and `from_array`. `chunks` iterates over a slice and
+  `Chunker` takes a stream in buffers of any size, both without allocation and
+  with the table either borrowed or owned. `ReadChunker`, behind the `std`
+  feature, chunks any `std::io::Read` with one buffer of `max` bytes. `no_std`,
+  zero dependencies, no unsafe code.
 
 ## reliakit-codec 1.1.0 - 2026-12-12
 

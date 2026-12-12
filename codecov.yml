@@ -69,6 +69,11 @@ coverage:
         threshold: 1%
         flags:
           - reliakit-json
+      reliakit-chunk:
+        target: 90%
+        threshold: 1%
+        flags:
+          - reliakit-chunk
       reliakit-timeout:
         target: 90%
         threshold: 1%

@@ -202,6 +202,7 @@ jobs:
             # These default to `std`, so the default feature must be disabled.
             cargo check -p reliakit-core --no-default-features --target "$T" --locked
             cargo check -p reliakit-json --no-default-features --features canonical --target "$T" --locked
+            cargo check -p reliakit-chunk --no-default-features --target "$T" --locked
             cargo check -p reliakit-retry --no-default-features --target "$T" --locked
             cargo check -p reliakit-decide --no-default-features --target "$T" --locked
             echo "::endgroup::"
@@ -213,6 +214,48 @@ jobs:
           cargo check -p reliakit --example embedded_no_std \
             --no-default-features --features "core backoff circuit" \
             --target thumbv7em-none-eabi --locked
+
+  # reliakit-chunk reports stream offsets as u64 and chunk lengths as usize, so
+  # run its tests where the two differ in width. The no_std targets above are
+  # only checked, never run.
+  test-32-bit:
+    name: Test (i686)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust stable with the i686 target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add i686-unknown-linux-gnu
+          rustc --version
+          cargo --version
+
+      - name: Install the 32-bit C toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y gcc-multilib
+
+      - name: Cache Cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ github.job }}-
+            ${{ runner.os }}-cargo-
+
+      - name: Test reliakit-chunk on i686
+        run: cargo test -p reliakit-chunk --all-features --target i686-unknown-linux-gnu --locked
+
+      - name: Test reliakit-chunk on i686 (no default features)
+        run: cargo test -p reliakit-chunk --no-default-features --target i686-unknown-linux-gnu --locked
 
   no-third-party-deps:
     name: Zero dependencies
