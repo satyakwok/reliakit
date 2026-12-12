@@ -53,7 +53,7 @@ fn stream_input(input: &[u8], limits: JsonLimits) -> Result<(), JsonError> {
     let mut tag_count = 0usize;
 
     loop {
-        match streamer.next()? {
+        match streamer.next_event()? {
             JsonEvent::ObjectStart(_) | JsonEvent::ObjectEnd(_) => {}
             JsonEvent::ArrayStart(_) => {
                 if current_key.as_deref() == Some("tags") {
@@ -70,18 +70,18 @@ fn stream_input(input: &[u8], limits: JsonLimits) -> Result<(), JsonError> {
             JsonEvent::Key(key) => {
                 current_key = Some(key);
             }
-            JsonEvent::String(span) => {
+            JsonEvent::String(token) => {
                 if in_tags {
                     tag_count += 1;
                 } else if current_key.as_deref() == Some("service") {
-                    let service = streamer.decode_string(span)?;
+                    let service = streamer.decode_string(token);
                     println!("service = {service}");
                 }
                 current_key = None;
             }
-            JsonEvent::Number(span) => {
+            JsonEvent::Number(token) => {
                 if current_key.as_deref() == Some("port") {
-                    let port = streamer.decode_number(span);
+                    let port = streamer.decode_number(token);
                     println!("port = {}", port.to_u64().unwrap());
                 }
                 current_key = None;
@@ -96,18 +96,20 @@ fn stream_input(input: &[u8], limits: JsonLimits) -> Result<(), JsonError> {
                 current_key = None;
             }
             JsonEvent::Eof => break,
+
+            _ => unreachable!("No other event can be returned from the function as of now"),
         }
     }
 
     Ok(())
 }
 
-/// Scans events without decoding string or number spans, proving that
-/// structural and byte limits trip during `Streamer::next` itself.
+/// Scans events without decoding string or number tokens, proving that
+/// structural and byte limits trip during `Streamer::next_event` itself.
 fn drain(input: &[u8], limits: JsonLimits) -> Result<usize, JsonError> {
     let mut streamer = Streamer::new(input, limits)?;
     let mut count = 0;
-    while !matches!(streamer.next()?, JsonEvent::Eof) {
+    while !matches!(streamer.next_event()?, JsonEvent::Eof) {
         count += 1;
     }
     Ok(count)

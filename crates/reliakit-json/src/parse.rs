@@ -511,7 +511,8 @@ impl<'a> Parser<'a> {
     /// Decode mode: runs the walk, then materializes the number.
     fn parse_number(&mut self) -> Result<JsonValue, JsonError> {
         let span = self.walk_number()?;
-        Ok(JsonValue::Number(decode_number(self.input, span)))
+        let text = core::str::from_utf8(&self.input[span]).expect("validated UTF-8");
+        Ok(JsonValue::Number(decode_number(text)))
     }
 
     /// Scan mode: runs the same walk and returns the token's byte range.
@@ -520,29 +521,22 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Re-decodes a string span returned by `scan_string`.
-///
-/// Errors from here are relative to the span, not the full input. After a
-/// successful scan it cannot fail.
-pub(super) fn decode_string(
-    input: &[u8],
-    limits: &JsonLimits,
-    span: Range<usize>,
-) -> Result<String, JsonError> {
-    let mut cursor = Parser::new(&input[span], *limits);
+/// Decodes a string token that has already been validated by `scan_string`.
+pub(super) fn decode_string(raw: &[u8]) -> String {
+    let limits = JsonLimits::new()
+        .with_max_string_bytes(usize::MAX)
+        .with_max_total_decoded_string_bytes(usize::MAX);
+    let mut cursor = Parser::new(raw, limits);
     let mut out = String::new();
-    cursor.walk_string(
-        Some(&mut out),
-        limits.max_string_bytes(),
-        JsonLimitKind::StringBytes,
-    )?;
-    Ok(out)
+    cursor
+        .walk_string(Some(&mut out), usize::MAX, JsonLimitKind::StringBytes)
+        .expect("validated string token");
+    out
 }
 
-/// Re-decodes a number span returned by `scan_number`.
-pub(super) fn decode_number(input: &[u8], span: Range<usize>) -> JsonNumber {
-    let text = core::str::from_utf8(&input[span]).expect("validated UTF-8");
-    JsonNumber::from_validated(text.to_string())
+/// Decodes a number token that has already been validated by `scan_number`.
+pub(super) fn decode_number(raw: &str) -> JsonNumber {
+    JsonNumber::from_validated(raw.to_string())
 }
 
 fn utf8_len(lead: u8) -> usize {

@@ -1,7 +1,7 @@
 //! Resumable, event-based JSON scanner.
 //!
 //! Strings and numbers are validated by the same walks `parse` uses, but
-//! are reported as byte ranges and only materialized on request. Keys are
+//! are reported as opaque tokens and only materialized on request. Keys are
 //! decoded eagerly so duplicates can be rejected exactly like `parse`;
 //! memory is therefore bounded by `JsonLimits`, not constant.
 
@@ -16,16 +16,17 @@ use crate::number::JsonNumber;
 use crate::parse::{self, Parser};
 use crate::value::JsonValue;
 
-/// One step of a streamed JSON document, produced by [`Streamer::next`].
+/// One step of a streamed JSON document, produced by [`Streamer::next_event`].
 ///
 /// Structural events carry the byte offset of their token in the input.
-/// Strings and numbers are validated during the scan but only reported as a
-/// byte range, so nothing is allocated until you call
+/// Strings and numbers are validated during the scan and returned as opaque
+/// tokens holding their input slices, so nothing is allocated until you call
 /// [`Streamer::decode_string`] or [`Streamer::decode_number`]. Object keys
 /// are the exception: they are decoded eagerly so duplicate keys can be
 /// rejected exactly like [`parse`](crate::parse::parse) does.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum JsonEvent {
+pub enum JsonEvent<'a> {
     /// A `[`, with its byte offset.
     ArrayStart(usize),
     /// A `]`, with its byte offset.
@@ -36,19 +37,49 @@ pub enum JsonEvent {
     ObjectEnd(usize),
     /// An object key, with escapes already decoded.
     Key(String),
-    /// A string value, as the byte range of the token including both quotes.
+    /// A string value, as an opaque token holding its validated input slice.
     /// Decode it with [`Streamer::decode_string`].
-    String(Range<usize>),
-    /// A number value, as the byte range of the token. Decode it with
+    String(StringToken<'a>),
+    /// A number value, as an opaque token holding its validated input slice. Decode it with
     /// [`Streamer::decode_number`].
-    Number(Range<usize>),
+    Number(NumberToken<'a>),
     /// A `true` or `false` literal.
     Bool(bool),
     /// A `null` literal.
     Null,
     /// The document is complete and only whitespace remains. Calling
-    /// [`Streamer::next`] again keeps returning `Eof`.
+    /// [`Streamer::next_event`] again keeps returning `Eof`.
     Eof,
+}
+
+/// An opaque, validated JSON string token borrowed from the input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StringToken<'a> {
+    raw: &'a [u8],
+    start: usize,
+}
+
+impl<'a> StringToken<'a> {
+    /// Byte range of this string token (including both quotes) in the input.
+    #[inline]
+    pub fn span(&self) -> Range<usize> {
+        self.start..self.start + self.raw.len()
+    }
+}
+
+/// An opaque, validated JSON number token borrowed from the input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumberToken<'a> {
+    raw: &'a str,
+    start: usize,
+}
+
+impl<'a> NumberToken<'a> {
+    /// Byte range of this number token in the input.
+    #[inline]
+    pub fn span(&self) -> Range<usize> {
+        self.start..self.start + self.raw.len()
+    }
 }
 
 enum Container {
@@ -58,14 +89,15 @@ enum Container {
 
 #[derive(PartialEq, Debug)]
 enum State {
-    ExpectValue,   // root · after : · after , in arr
-    AfterArrOpen,  // value-start  or  ]
-    AfterObjOpen,  // "  or  }
-    AfterObjComma, // "  only
-    AfterKey,      // :  only
-    AfterObjValue, // ,  or  }
-    AfterArrValue, // ,  or  ]
-    Done,          // EOF only
+    ExpectValue,        // root · after : · after , in arr
+    AfterArrOpen,       // value-start  or  ]
+    AfterObjOpen,       // "  or  }
+    AfterObjComma,      // "  only
+    AfterKey,           // :  only
+    AfterObjValue,      // ,  or  }
+    AfterArrValue,      // ,  or  ]
+    Done,               // EOF only
+    Invalid(JsonError), // invalid json
 }
 
 enum Expecting {
@@ -77,6 +109,7 @@ enum Expecting {
     CommaOrObjClose, // ,  or  }
     CommaOrArrClose, // ,  or  ]
     Eof,             // (no byte is legal; EOF only)
+    None,            // expecting nothing on invallid state
 }
 
 impl From<&State> for Expecting {
@@ -90,6 +123,7 @@ impl From<&State> for Expecting {
             State::AfterObjValue => Expecting::CommaOrObjClose,
             State::AfterArrValue => Expecting::CommaOrArrClose,
             State::Done => Expecting::Eof,
+            State::Invalid(_err) => Expecting::None,
         }
     }
 }
@@ -115,7 +149,7 @@ impl Expecting {
             Colon => *b == b':',
             CommaOrObjClose => matches!(b, b',' | b'}'),
             CommaOrArrClose => matches!(b, b',' | b']'),
-            Eof => false,
+            Eof | None => false,
         }
     }
 }
@@ -124,7 +158,7 @@ impl Expecting {
 ///
 /// `Streamer` validates input against [`JsonLimits`] and matches
 /// [`parse`](crate::parse::parse) error behavior, positions, and limit checks
-/// while advancing event by event via [`Streamer::next`].
+/// while advancing event by event via [`Streamer::next_event`].
 pub struct Streamer<'a> {
     parser: Parser<'a>,
     seen_keys: Vec<BTreeSet<String>>,
@@ -151,19 +185,14 @@ impl<'a> Streamer<'a> {
         })
     }
 
-    /// Decodes a range from [`JsonEvent::String`].
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`JsonError`] if the string span is invalid or exceeds
-    /// decoded string byte limits.
-    pub fn decode_string(&self, span: Range<usize>) -> Result<String, JsonError> {
-        parse::decode_string(self.parser.input(), self.parser.limits(), span)
+    /// Decodes a validated token from [`JsonEvent::String`].
+    pub fn decode_string(&self, token: StringToken<'_>) -> String {
+        parse::decode_string(token.raw)
     }
 
-    /// Decodes a range from [`JsonEvent::Number`].
-    pub fn decode_number(&self, span: Range<usize>) -> JsonNumber {
-        parse::decode_number(self.parser.input(), span)
+    /// Decodes a validated token from [`JsonEvent::Number`].
+    pub fn decode_number(&self, token: NumberToken<'_>) -> JsonNumber {
+        parse::decode_number(token.raw)
     }
 
     #[inline]
@@ -175,7 +204,7 @@ impl<'a> Streamer<'a> {
     }
 
     #[inline]
-    fn handle_eof(&self) -> Result<JsonEvent, JsonError> {
+    fn handle_eof(&self) -> Result<JsonEvent<'a>, JsonError> {
         if self.state == State::Done {
             Ok(JsonEvent::Eof)
         } else {
@@ -269,11 +298,21 @@ impl<'a> Streamer<'a> {
     ///
     /// # Errors
     ///
-    /// Returns a [`JsonError`] on malformed input, truncated input, or a
-    /// exceeded limit. After an error the streamer's position is not
-    /// meaningful, so stop calling `next`.
-    #[allow(clippy::should_implement_trait)]
-    pub fn next(&mut self) -> Result<JsonEvent, JsonError> {
+    /// Returns a [`JsonError`] on malformed input, truncated input, or an
+    /// exceeded limit. Once an error is returned, the streamer latches into
+    /// a failed state and subsequent calls to `next_event` return the same
+    /// error.
+    pub fn next_event(&mut self) -> Result<JsonEvent<'a>, JsonError> {
+        if let State::Invalid(err) = &self.state {
+            return Err(err.clone());
+        }
+        self.get_next_event().inspect_err(|err| {
+            self.state = State::Invalid(err.clone());
+        })
+    }
+
+    /// Advances the scanner by one event without latching errors.
+    fn get_next_event(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let byte = loop {
             self.parser.skip_ws();
 
@@ -310,7 +349,7 @@ impl<'a> Streamer<'a> {
         }
     }
 
-    fn on_array_start(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_array_start(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
         if self.containers.len() + 1 > self.parser.limits().max_depth() {
             return Err(self.parser.limit(JsonLimitKind::Depth));
@@ -321,7 +360,7 @@ impl<'a> Streamer<'a> {
         Ok(JsonEvent::ArrayStart(pos))
     }
 
-    fn on_array_end(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_array_end(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
         self.parser.bump();
         self.containers.pop();
@@ -329,7 +368,7 @@ impl<'a> Streamer<'a> {
         Ok(JsonEvent::ArrayEnd(pos))
     }
 
-    fn on_object_start(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_object_start(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
         if self.containers.len() + 1 > self.parser.limits().max_depth() {
             return Err(self.parser.limit(JsonLimitKind::Depth));
@@ -341,7 +380,7 @@ impl<'a> Streamer<'a> {
         Ok(JsonEvent::ObjectStart(pos))
     }
 
-    fn on_object_end(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_object_end(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
         self.parser.bump();
         self.containers.pop();
@@ -350,7 +389,7 @@ impl<'a> Streamer<'a> {
         Ok(JsonEvent::ObjectEnd(pos))
     }
 
-    fn on_key(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_key(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
         let line = self.parser.line();
         let column = self.parser.column();
@@ -374,8 +413,8 @@ impl<'a> Streamer<'a> {
         Ok(JsonEvent::Key(key))
     }
 
-    fn on_literal_value(&mut self, byte: u8) -> Result<JsonEvent, JsonError> {
-        let (word, event): (&[u8], JsonEvent) = match byte {
+    fn on_literal_value(&mut self, byte: u8) -> Result<JsonEvent<'a>, JsonError> {
+        let (word, event): (&[u8], JsonEvent<'a>) = match byte {
             b't' => (b"true", JsonEvent::Bool(true)),
             b'f' => (b"false", JsonEvent::Bool(false)),
             b'n' => (b"null", JsonEvent::Null),
@@ -387,19 +426,23 @@ impl<'a> Streamer<'a> {
         Ok(event)
     }
 
-    fn on_string_value(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_string_value(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let span = self.parser.scan_string(
             self.parser.limits().max_string_bytes(),
             JsonLimitKind::StringBytes,
         )?;
+        let start = span.start;
+        let raw = &self.parser.input()[span];
         self.finish_value();
-        Ok(JsonEvent::String(span))
+        Ok(JsonEvent::String(StringToken { raw, start }))
     }
 
-    fn on_number_value(&mut self) -> Result<JsonEvent, JsonError> {
+    fn on_number_value(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let span = self.parser.scan_number()?;
+        let start = span.start;
+        let raw = core::str::from_utf8(&self.parser.input()[span]).expect("validated UTF-8");
         self.finish_value();
-        Ok(JsonEvent::Number(span))
+        Ok(JsonEvent::Number(NumberToken { raw, start }))
     }
 }
 
@@ -416,7 +459,7 @@ mod state_machine_tests {
         let mut s = check_stream(input);
         let mut n = 0;
         loop {
-            match s.next()? {
+            match s.next_event()? {
                 JsonEvent::Eof => return Ok(n),
                 _ => n += 1,
             }
@@ -426,69 +469,72 @@ mod state_machine_tests {
     #[test]
     fn test_empty_array() {
         let mut s = check_stream(b"[]");
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(0))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(1))));
-        assert!(matches!(s.next(), Ok(JsonEvent::Eof)));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(0))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(1))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::Eof)));
     }
 
     #[test]
     fn test_empty_object() {
         let mut s = check_stream(b"{}");
-        assert!(matches!(s.next(), Ok(JsonEvent::ObjectStart(0))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ObjectEnd(1))));
-        assert!(matches!(s.next(), Ok(JsonEvent::Eof)));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ObjectStart(0))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ObjectEnd(1))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::Eof)));
     }
 
     #[test]
     fn test_whitespace_handling() {
         // Positions must stay correct across skipped whitespace.
         let mut s = check_stream(b"  [  ]  ");
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(2))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(5))));
-        assert!(matches!(s.next(), Ok(JsonEvent::Eof)));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(2))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(5))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::Eof)));
     }
 
     #[test]
     fn test_nested_structural_containers() {
         let mut s = check_stream(b"[ {} ]");
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(0))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ObjectStart(2))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ObjectEnd(3))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(5))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(0))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ObjectStart(2))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ObjectEnd(3))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(5))));
     }
 
     #[test]
     fn test_multiple_sibling_containers() {
         let mut s = check_stream(b"[[],[]]");
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(0))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(1))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(2))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(0))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(1))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(2))));
         // The comma is consumed silently: AfterArrValue -> ExpectValue.
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(4))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(5))));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(6))));
-        assert!(matches!(s.next(), Ok(JsonEvent::Eof)));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(4))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(5))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(6))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::Eof)));
     }
 
     #[test]
     fn test_deeply_nested_arrays() {
         let mut s = check_stream(b"[[[[[]]]]]");
         for pos in 0..5 {
-            assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(p)) if p == pos));
+            assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(p)) if p == pos));
         }
         for pos in 5..10 {
-            assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(p)) if p == pos));
+            assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(p)) if p == pos));
         }
-        assert!(matches!(s.next(), Ok(JsonEvent::Eof)));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::Eof)));
     }
 
     #[test]
     fn test_primitive_inside_array() {
         let mut s = check_stream(b"[1]");
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayStart(0))));
-        assert_eq!(s.next().unwrap(), JsonEvent::Number(1..2));
-        assert!(matches!(s.next(), Ok(JsonEvent::ArrayEnd(2))));
-        assert!(matches!(s.next(), Ok(JsonEvent::Eof)));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(0))));
+        let JsonEvent::Number(token) = s.next_event().unwrap() else {
+            panic!("expected number token");
+        };
+        assert_eq!(token.span(), 1..2);
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayEnd(2))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::Eof)));
     }
 
     #[test]
@@ -496,37 +542,40 @@ mod state_machine_tests {
         let mut s = check_stream(br#"{"a":1}"#);
         assert_eq!(s.state, State::ExpectValue);
 
-        assert!(matches!(s.next(), Ok(JsonEvent::ObjectStart(0))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ObjectStart(0))));
         assert_eq!(s.state, State::AfterObjOpen);
 
-        assert_eq!(s.next().unwrap(), JsonEvent::Key("a".into()));
+        assert_eq!(s.next_event().unwrap(), JsonEvent::Key("a".into()));
         assert_eq!(s.state, State::AfterKey);
 
         // `:` is consumed silently while looking for the value.
-        assert_eq!(s.next().unwrap(), JsonEvent::Number(5..6));
+        let JsonEvent::Number(token) = s.next_event().unwrap() else {
+            panic!("expected number token");
+        };
+        assert_eq!(token.span(), 5..6);
         assert_eq!(s.state, State::AfterObjValue);
 
-        assert!(matches!(s.next(), Ok(JsonEvent::ObjectEnd(6))));
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ObjectEnd(6))));
         assert_eq!(s.state, State::Done);
     }
 
     #[test]
     fn test_invalid_comma_placement() {
         let mut s = check_stream(b"[ , ]");
-        assert!(s.next().is_ok());
-        let err = s.next().unwrap_err();
+        assert!(s.next_event().is_ok());
+        let err = s.next_event().unwrap_err();
         assert_eq!(*err.kind(), JsonErrorKind::UnexpectedByte);
     }
 
     #[test]
     fn test_nested_trailing_comma_error() {
         let mut s = check_stream(b"[[[]      ,    ]]");
-        assert!(s.next().is_ok()); // outer [
-        assert!(s.next().is_ok()); // middle [
-        assert!(s.next().is_ok()); // inner [
-        assert!(s.next().is_ok()); // inner ]
+        assert!(s.next_event().is_ok()); // outer [
+        assert!(s.next_event().is_ok()); // middle [
+        assert!(s.next_event().is_ok()); // inner [
+        assert!(s.next_event().is_ok()); // inner ]
         // After the comma the state is ExpectValue, which does not allow `]`.
-        let err = s.next().unwrap_err();
+        let err = s.next_event().unwrap_err();
         assert_eq!(*err.kind(), JsonErrorKind::UnexpectedByte);
     }
 
@@ -573,9 +622,9 @@ mod state_machine_tests {
     fn test_max_depth_fail() {
         let limits = JsonLimits::default().with_max_depth(2);
         let mut s = Streamer::new(b"[[[1]]]", limits).unwrap();
-        assert!(s.next().is_ok()); // [
-        assert!(s.next().is_ok()); // [
-        let err = s.next().unwrap_err();
+        assert!(s.next_event().is_ok()); // [
+        assert!(s.next_event().is_ok()); // [
+        let err = s.next_event().unwrap_err();
         assert_eq!(
             *err.kind(),
             JsonErrorKind::LimitExceeded(JsonLimitKind::Depth)
@@ -588,6 +637,64 @@ mod state_machine_tests {
     fn test_new_rejects_invalid_input_up_front() {
         assert!(Streamer::new(&[0xff], JsonLimits::default()).is_err());
         assert!(Streamer::new(&[0xEF, 0xBB, 0xBF, b'1'], JsonLimits::default()).is_err());
+    }
+
+    #[test]
+    fn test_error_is_sticky() {
+        // Without latching, the first call fails at `' '` (offset 3) after
+        // consuming `"tru"`, and a second call would skip whitespace and
+        // mistakenly yield `Ok(JsonEvent::Number(4..5))`.
+        let mut s = check_stream(b"tru 1");
+
+        let err1 = s.next_event().unwrap_err();
+        assert_eq!(*err1.kind(), JsonErrorKind::UnexpectedByte);
+        assert_eq!(err1.offset(), 3);
+
+        let err2 = s.next_event().unwrap_err();
+        assert_eq!(err2.kind(), err1.kind());
+        assert_eq!(err2.offset(), err1.offset());
+        assert_eq!(err2.line(), err1.line());
+        assert_eq!(err2.column(), err1.column());
+    }
+
+    #[test]
+    fn test_token_spans_and_decoding() {
+        let mut s =
+            Streamer::new(br#"["h\u00e9llo", -12.5e+3]"#, JsonLimits::permissive()).unwrap();
+        assert!(matches!(s.next_event(), Ok(JsonEvent::ArrayStart(_))));
+
+        let JsonEvent::String(string_token) = s.next_event().unwrap() else {
+            panic!("expected string token");
+        };
+        assert_eq!(string_token.span(), 1..13);
+        assert_eq!(s.decode_string(string_token), "héllo");
+
+        let JsonEvent::Number(number_token) = s.next_event().unwrap() else {
+            panic!("expected number token");
+        };
+        assert_eq!(number_token.span(), 15..23);
+        assert_eq!(s.decode_number(number_token).as_str(), "-12.5e+3");
+    }
+
+    #[test]
+    fn test_tokens_decode_with_another_streamer() {
+        let mut original =
+            Streamer::new(br#"["h\u00e9llo", -12.5e+3]"#, JsonLimits::permissive()).unwrap();
+        assert!(matches!(
+            original.next_event(),
+            Ok(JsonEvent::ArrayStart(_))
+        ));
+        let JsonEvent::String(string_token) = original.next_event().unwrap() else {
+            panic!("expected string token");
+        };
+        let JsonEvent::Number(number_token) = original.next_event().unwrap() else {
+            panic!("expected number token");
+        };
+
+        let other_limits = JsonLimits::new().with_max_string_bytes(1);
+        let other = Streamer::new(b"0", other_limits).unwrap();
+        assert_eq!(other.decode_string(string_token), "héllo");
+        assert_eq!(other.decode_number(number_token).as_str(), "-12.5e+3");
     }
 }
 

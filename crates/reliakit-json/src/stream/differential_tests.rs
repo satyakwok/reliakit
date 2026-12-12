@@ -31,7 +31,7 @@ fn stream_value(input: &[u8], limits: JsonLimits) -> Result<JsonValue, JsonError
 
     loop {
         // `Some(value)` once an event completes a value.
-        let finished = match s.next()? {
+        let finished = match s.next_event()? {
             JsonEvent::ArrayStart(_) => {
                 stack.push(Frame::Array(Vec::new()));
                 None
@@ -54,8 +54,8 @@ fn stream_value(input: &[u8], limits: JsonLimits) -> Result<JsonValue, JsonError
                 Some(Frame::Object(object, _)) => Some(JsonValue::Object(object)),
                 _ => panic!("ObjectEnd without an open object"),
             },
-            JsonEvent::String(span) => Some(JsonValue::String(s.decode_string(span)?)),
-            JsonEvent::Number(span) => Some(JsonValue::Number(s.decode_number(span))),
+            JsonEvent::String(token) => Some(JsonValue::String(s.decode_string(token))),
+            JsonEvent::Number(token) => Some(JsonValue::Number(s.decode_number(token))),
             JsonEvent::Bool(b) => Some(JsonValue::Bool(b)),
             JsonEvent::Null => Some(JsonValue::Null),
             JsonEvent::Eof => return Ok(root.expect("Eof before a root value")),
@@ -77,7 +77,7 @@ fn stream_value(input: &[u8], limits: JsonLimits) -> Result<JsonValue, JsonError
 /// reports, it reported from the scan alone.
 fn stream_without_decoding(input: &[u8], limits: JsonLimits) -> Result<(), JsonError> {
     let mut s = Streamer::new(input, limits)?;
-    while !matches!(s.next()?, JsonEvent::Eof) {}
+    while !matches!(s.next_event()?, JsonEvent::Eof) {}
     Ok(())
 }
 
