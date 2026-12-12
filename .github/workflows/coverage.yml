@@ -312,6 +312,25 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+      - name: Generate reliakit-chunk coverage
+        run: |
+          cargo llvm-cov \
+            -p reliakit-chunk \
+            --all-features \
+            --locked \
+            --lcov \
+            --output-path lcov-reliakit-chunk.info
+
+      - name: Upload reliakit-chunk coverage
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7
+        with:
+          files: lcov-reliakit-chunk.info
+          flags: reliakit-chunk
+          name: reliakit-chunk
+          fail_ci_if_error: false
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
       - name: Generate reliakit-timeout coverage
         run: |
           cargo llvm-cov \
