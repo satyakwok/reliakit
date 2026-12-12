@@ -71,10 +71,13 @@ mod impls;
 #[cfg(feature = "primitives")]
 pub mod primitives;
 
-pub use decode::{CanonicalDecode, DecodeSource, SliceReader};
+pub use decode::{CanonicalDecode, DecodeLimits, DecodeSource, LimitedReader, SliceReader};
 pub use encode::{CanonicalEncode, EncodeSink};
 pub use error::{CodecError, CodecErrorKind};
-pub use helpers::{decode_from_slice, decode_from_slice_exact};
+pub use helpers::{
+    decode_from_slice, decode_from_slice_exact, decode_from_slice_exact_with_limits,
+    decode_from_slice_with_limits,
+};
 
 #[cfg(feature = "alloc")]
 pub use helpers::encode_to_vec;
@@ -82,6 +85,7 @@ pub use helpers::encode_to_vec;
 #[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use alloc::string::{String, ToString};
     use alloc::vec;
     use alloc::vec::Vec;
@@ -284,6 +288,381 @@ mod tests {
         assert_eq!(
             decode_from_slice_exact::<Vec<[u8; 0]>>(&encoded).unwrap(),
             values
+        );
+    }
+
+    /// Asserts the exact encoding of `value` and that it decodes back.
+    fn assert_bytes<T>(value: &T, expected: &[u8])
+    where
+        T: CanonicalEncode + CanonicalDecode + PartialEq + core::fmt::Debug,
+    {
+        assert_eq!(encode_to_vec(value).unwrap(), expected);
+        assert_eq!(&decode_from_slice_exact::<T>(expected).unwrap(), value);
+    }
+
+    #[test]
+    fn existing_container_bytes_are_unchanged() {
+        assert_bytes(&vec![1u16, 2, 3], &[3, 0, 0, 0, 1, 0, 2, 0, 3, 0]);
+        assert_bytes(&String::from("abc"), &[3, 0, 0, 0, b'a', b'b', b'c']);
+        assert_bytes(&Some(0x1234u16), &[1, 0x34, 0x12]);
+        assert_bytes(&None::<u16>, &[0]);
+    }
+
+    #[test]
+    fn btree_map_exact_bytes() {
+        assert_bytes(&BTreeMap::<u8, u16>::new(), &[0, 0, 0, 0]);
+        assert_bytes(
+            &BTreeMap::from([(7u8, 0x1234u16)]),
+            &[1, 0, 0, 0, 7, 0x34, 0x12],
+        );
+        // Insertion order does not matter: entries are written in key order.
+        assert_bytes(
+            &BTreeMap::from([(3u8, 30u16), (1, 10), (2, 20)]),
+            &[3, 0, 0, 0, 1, 10, 0, 2, 20, 0, 3, 30, 0],
+        );
+    }
+
+    #[test]
+    fn btree_set_exact_bytes() {
+        assert_bytes(&BTreeSet::<u16>::new(), &[0, 0, 0, 0]);
+        assert_bytes(&BTreeSet::from([0x1234u16]), &[1, 0, 0, 0, 0x34, 0x12]);
+        // `Ord` order, not byte order: 0x0100 encodes as [0, 1] but sorts last.
+        assert_bytes(
+            &BTreeSet::from([0x0100u16, 2, 1]),
+            &[3, 0, 0, 0, 1, 0, 2, 0, 0, 1],
+        );
+    }
+
+    #[test]
+    fn nested_btree_collections_exact_bytes() {
+        assert_bytes(
+            &BTreeMap::from([(2u8, vec![]), (1, vec![5u8, 6])]),
+            &[2, 0, 0, 0, 1, 2, 0, 0, 0, 5, 6, 2, 0, 0, 0, 0],
+        );
+        assert_bytes(
+            &vec![BTreeMap::from([(1u8, 9u8)]), BTreeMap::new()],
+            &[2, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 0, 0, 0],
+        );
+        assert_bytes(
+            &BTreeMap::from([(String::from("a"), BTreeSet::from([2u8, 1]))]),
+            &[1, 0, 0, 0, 1, 0, 0, 0, b'a', 2, 0, 0, 0, 1, 2],
+        );
+    }
+
+    #[test]
+    fn btree_decode_rejects_out_of_order_and_duplicate_keys() {
+        for bytes in [[2, 0, 0, 0, 2, 0, 1, 0], [2, 0, 0, 0, 1, 0, 1, 9]] {
+            let err = decode_from_slice_exact::<BTreeMap<u8, u8>>(&bytes).unwrap_err();
+            assert_eq!(
+                err,
+                CodecError::invalid_value("map keys must be strictly increasing")
+            );
+        }
+        for bytes in [[2, 0, 0, 0, 2, 1], [2, 0, 0, 0, 1, 1]] {
+            let err = decode_from_slice_exact::<BTreeSet<u8>>(&bytes).unwrap_err();
+            assert_eq!(
+                err,
+                CodecError::invalid_value("set items must be strictly increasing")
+            );
+        }
+    }
+
+    #[test]
+    fn btree_decode_rejects_every_truncation() {
+        let map = encode_to_vec(&BTreeMap::from([(1u8, 10u16), (2, 20)])).unwrap();
+        for end in 0..map.len() {
+            let err = decode_from_slice_exact::<BTreeMap<u8, u16>>(&map[..end]).unwrap_err();
+            assert_eq!(err.kind(), CodecErrorKind::UnexpectedEof);
+        }
+        let set = encode_to_vec(&BTreeSet::from([1u16, 2])).unwrap();
+        for end in 0..set.len() {
+            let err = decode_from_slice_exact::<BTreeSet<u16>>(&set[..end]).unwrap_err();
+            assert_eq!(err.kind(), CodecErrorKind::UnexpectedEof);
+        }
+    }
+
+    /// Limits with all three values set through the builders.
+    fn limits(max_len: usize, max_bytes: usize, max_total_items: usize) -> DecodeLimits {
+        DecodeLimits::new()
+            .with_max_len(max_len)
+            .with_max_bytes(max_bytes)
+            .with_max_total_items(max_total_items)
+    }
+
+    /// Decodes under an item cap and item budget, with bytes unconstrained.
+    fn limited<T: CanonicalDecode>(
+        bytes: &[u8],
+        max_len: usize,
+        max_total_items: usize,
+    ) -> Result<T, CodecError> {
+        decode_from_slice_exact_with_limits(bytes, limits(max_len, usize::MAX, max_total_items))
+    }
+
+    /// Decodes under a byte cap, with items unconstrained.
+    fn limited_bytes<T: CanonicalDecode>(bytes: &[u8], max_bytes: usize) -> Result<T, CodecError> {
+        decode_from_slice_exact_with_limits(bytes, limits(usize::MAX, max_bytes, usize::MAX))
+    }
+
+    const MAX_LEN: CodecError =
+        CodecError::limit_exceeded("item count exceeds DecodeLimits::max_len");
+    const MAX_BYTES: CodecError =
+        CodecError::limit_exceeded("byte length exceeds DecodeLimits::max_bytes");
+    const BUDGET: CodecError =
+        CodecError::limit_exceeded("decode exceeds DecodeLimits::max_total_items");
+
+    #[test]
+    fn limit_violations_report_limit_exceeded() {
+        for error in [MAX_LEN, MAX_BYTES, BUDGET] {
+            assert_eq!(error.kind(), CodecErrorKind::LimitExceeded);
+        }
+        assert_eq!(
+            CodecError::limit_exceeded("over").kind(),
+            CodecErrorKind::LimitExceeded
+        );
+        assert_eq!(CodecError::limit_exceeded("over").message(), "over");
+    }
+
+    #[test]
+    fn decode_limits_new_matches_default() {
+        let limits = DecodeLimits::new();
+        assert_eq!(limits, DecodeLimits::default());
+        assert_eq!(limits.max_len(), 65_536);
+        assert_eq!(limits.max_bytes(), 1_048_576);
+        assert_eq!(limits.max_total_items(), 1_048_576);
+    }
+
+    #[test]
+    fn decode_limits_getters_return_builder_values() {
+        let built = limits(3, 5, 9);
+        assert_eq!(built.max_len(), 3);
+        assert_eq!(built.max_bytes(), 5);
+        assert_eq!(built.max_total_items(), 9);
+
+        // Each builder changes only its own limit.
+        let base = DecodeLimits::new();
+        assert_eq!(
+            base.with_max_len(3),
+            limits(3, base.max_bytes(), base.max_total_items())
+        );
+        assert_eq!(
+            base.with_max_bytes(5),
+            limits(base.max_len(), 5, base.max_total_items())
+        );
+        assert_eq!(
+            base.with_max_total_items(9),
+            limits(base.max_len(), base.max_bytes(), 9)
+        );
+    }
+
+    #[test]
+    fn decode_limits_profiles_are_ordered() {
+        let tight = DecodeLimits::conservative();
+        let default = DecodeLimits::new();
+        let loose = DecodeLimits::permissive();
+
+        assert_eq!(tight.max_len(), 4_096);
+        assert_eq!(tight.max_bytes(), 16 << 10);
+        assert_eq!(tight.max_total_items(), 16_384);
+        assert_eq!(loose.max_len(), 5_000_000);
+        assert_eq!(loose.max_bytes(), 16 << 20);
+        assert_eq!(loose.max_total_items(), 10_000_000);
+
+        assert!(tight.max_len() < default.max_len() && default.max_len() < loose.max_len());
+        assert!(tight.max_bytes() < default.max_bytes() && default.max_bytes() < loose.max_bytes());
+        assert!(tight.max_total_items() < default.max_total_items());
+        assert!(default.max_total_items() < loose.max_total_items());
+    }
+
+    #[test]
+    fn max_len_accepts_the_bound_and_rejects_one_more() {
+        let vec3 = encode_to_vec(&vec![1u8, 2, 3]).unwrap();
+        assert_eq!(limited::<Vec<u8>>(&vec3, 3, 100).unwrap(), [1, 2, 3]);
+        assert_eq!(limited::<Vec<u8>>(&vec3, 2, 100).unwrap_err(), MAX_LEN);
+
+        let map = encode_to_vec(&BTreeMap::from([(1u8, 1u8), (2, 2), (3, 3)])).unwrap();
+        assert_eq!(limited::<BTreeMap<u8, u8>>(&map, 3, 100).unwrap().len(), 3);
+        assert_eq!(
+            limited::<BTreeMap<u8, u8>>(&map, 2, 100).unwrap_err(),
+            MAX_LEN
+        );
+
+        let set = encode_to_vec(&BTreeSet::from([1u8, 2, 3])).unwrap();
+        assert_eq!(limited::<BTreeSet<u8>>(&set, 3, 100).unwrap().len(), 3);
+        assert_eq!(limited::<BTreeSet<u8>>(&set, 2, 100).unwrap_err(), MAX_LEN);
+    }
+
+    #[test]
+    fn max_bytes_accepts_the_bound_and_rejects_one_more() {
+        let text = encode_to_vec("abc").unwrap();
+        assert_eq!(limited_bytes::<String>(&text, 3).unwrap(), "abc");
+        assert_eq!(limited_bytes::<String>(&text, 2).unwrap_err(), MAX_BYTES);
+        // The item limits do not apply to bytes at all.
+        assert_eq!(limited::<String>(&text, 0, 0).unwrap(), "abc");
+        // And the byte limit does not apply to items.
+        let vec3 = encode_to_vec(&vec![1u8, 2, 3]).unwrap();
+        assert_eq!(limited_bytes::<Vec<u8>>(&vec3, 0).unwrap(), [1, 2, 3]);
+    }
+
+    #[test]
+    fn many_small_strings_do_not_spend_the_item_budget() {
+        // 50 strings of 4 bytes: 200 bytes in total, but only 50 items.
+        let strings: Vec<String> = (0..50).map(|n| alloc::format!("{n:04}")).collect();
+        let bytes = encode_to_vec(&strings).unwrap();
+        let mut reader = LimitedReader::new(&bytes, limits(50, 4, 50));
+        assert_eq!(Vec::<String>::decode(&mut reader).unwrap(), strings);
+        assert_eq!(reader.remaining_budget(), 0);
+        assert!(reader.is_empty());
+
+        // One item short fails on the count; one byte short fails on a string.
+        let short_items = limits(50, 4, 49);
+        assert_eq!(
+            decode_from_slice_exact_with_limits::<Vec<String>>(&bytes, short_items).unwrap_err(),
+            BUDGET
+        );
+        let short_bytes = limits(50, 3, 50);
+        assert_eq!(
+            decode_from_slice_exact_with_limits::<Vec<String>>(&bytes, short_bytes).unwrap_err(),
+            MAX_BYTES
+        );
+    }
+
+    #[test]
+    fn total_budget_accepts_the_bound_and_rejects_one_more() {
+        let vec3 = encode_to_vec(&vec![1u8, 2, 3]).unwrap();
+        assert!(limited::<Vec<u8>>(&vec3, 10, 3).is_ok());
+        assert_eq!(limited::<Vec<u8>>(&vec3, 10, 2).unwrap_err(), BUDGET);
+    }
+
+    #[test]
+    fn total_budget_runs_out_inside_nested_collections() {
+        // Two entries plus Vecs of 3 and 2 items: 2 + 3 + 2 = 7 claimed.
+        let nested = BTreeMap::from([(1u8, vec![1u8, 2, 3]), (2, vec![4, 5])]);
+        let bytes = encode_to_vec(&nested).unwrap();
+        assert_eq!(
+            limited::<BTreeMap<u8, Vec<u8>>>(&bytes, 3, 7).unwrap(),
+            nested
+        );
+        // No single length is over max_len; the second Vec exhausts the budget.
+        assert_eq!(
+            limited::<BTreeMap<u8, Vec<u8>>>(&bytes, 3, 6).unwrap_err(),
+            BUDGET
+        );
+
+        let mut reader = LimitedReader::new(&bytes, limits(3, 0, 10));
+        assert!(!reader.is_empty());
+        assert_eq!(reader.remaining(), bytes.len());
+        assert_eq!(reader.remaining_len(), Some(bytes.len()));
+        BTreeMap::<u8, Vec<u8>>::decode(&mut reader).unwrap();
+        assert_eq!(reader.remaining_budget(), 3);
+        assert!(reader.is_empty());
+    }
+
+    #[test]
+    fn huge_count_prefix_fails_fast_under_limits() {
+        // Four bytes claiming u32::MAX items. The zero-sized element case would
+        // otherwise loop four billion times; all of these return at once.
+        let hostile = u32::MAX.to_le_bytes();
+        let defaults = DecodeLimits::default();
+        macro_rules! rejects {
+            ($ty:ty, $error:expr) => {
+                assert_eq!(
+                    decode_from_slice_with_limits::<$ty>(&hostile, defaults).unwrap_err(),
+                    $error
+                );
+            };
+        }
+        rejects!(Vec<u8>, MAX_LEN);
+        rejects!(Vec<[u8; 0]>, MAX_LEN);
+        rejects!(Vec<Vec<u64>>, MAX_LEN);
+        rejects!(BTreeMap<u64, u64>, MAX_LEN);
+        rejects!(BTreeSet<u64>, MAX_LEN);
+        rejects!(String, MAX_BYTES);
+    }
+
+    #[test]
+    fn limited_helpers_match_unlimited_ones_within_limits() {
+        let message = Message {
+            id: 7,
+            body: String::from("ready"),
+            urgent: true,
+        };
+        let mut bytes = encode_to_vec(&message).unwrap();
+        let defaults = DecodeLimits::default();
+        assert_eq!(
+            decode_from_slice_exact_with_limits::<Message>(&bytes, defaults).unwrap(),
+            message
+        );
+        bytes.push(0xaa);
+        assert_eq!(
+            decode_from_slice_with_limits::<Message>(&bytes, defaults).unwrap(),
+            (message, 1)
+        );
+        assert_eq!(
+            decode_from_slice_exact_with_limits::<Message>(&bytes, defaults).unwrap_err(),
+            CodecError::trailing_bytes()
+        );
+        assert_eq!(
+            decode_from_slice_exact_with_limits::<u32>(&[1, 2], defaults).unwrap_err(),
+            CodecError::unexpected_eof()
+        );
+    }
+
+    #[test]
+    fn unlimited_helpers_ignore_limits() {
+        // Larger than DecodeLimits::default().max_len(); the old helpers and a
+        // plain SliceReader still accept it.
+        let big = vec![7u8; DecodeLimits::new().max_len() + 1];
+        let bytes = encode_to_vec(&big).unwrap();
+        assert_eq!(decode_from_slice_exact::<Vec<u8>>(&bytes).unwrap(), big);
+        assert_eq!(decode_from_slice::<Vec<u8>>(&bytes).unwrap(), (big, 0));
+        assert_eq!(
+            decode_from_slice_exact_with_limits::<Vec<u8>>(&bytes, DecodeLimits::default())
+                .unwrap_err(),
+            MAX_LEN
+        );
+        // A truncated huge prefix still reports end of input, as before.
+        assert_eq!(
+            decode_from_slice_exact::<Vec<u8>>(&u32::MAX.to_le_bytes()).unwrap_err(),
+            CodecError::unexpected_eof()
+        );
+        assert_eq!(SliceReader::new(&[]).claim_len(usize::MAX), Ok(()));
+        assert_eq!(SliceReader::new(&[]).claim_bytes(usize::MAX), Ok(()));
+    }
+
+    #[test]
+    fn custom_source_without_claim_len_still_decodes() {
+        /// Implements only the required method: no `claim_len`, no `claim_bytes`.
+        struct Bytes(Vec<u8>);
+
+        impl DecodeSource for Bytes {
+            fn read_exact(&mut self, out: &mut [u8]) -> Result<(), CodecError> {
+                if out.len() > self.0.len() {
+                    return Err(CodecError::unexpected_eof());
+                }
+                let rest = self.0.split_off(out.len());
+                out.copy_from_slice(&self.0);
+                self.0 = rest;
+                Ok(())
+            }
+        }
+
+        let value = (
+            vec![String::from("a"), String::from("bc")],
+            BTreeMap::from([(1u8, BTreeSet::from([2u16, 3]))]),
+        );
+        let mut source = Bytes(encode_to_vec(&value).unwrap());
+        assert_eq!(source.remaining_len(), None);
+        assert_eq!(
+            <(Vec<String>, BTreeMap<u8, BTreeSet<u16>>)>::decode(&mut source).unwrap(),
+            value
+        );
+        assert!(source.0.is_empty());
+
+        // A truncated input surfaces the source's own error.
+        let mut truncated = Bytes(vec![2, 0, 0, 0, 7]);
+        assert_eq!(
+            Vec::<u8>::decode(&mut truncated).unwrap_err(),
+            CodecError::unexpected_eof()
         );
     }
 

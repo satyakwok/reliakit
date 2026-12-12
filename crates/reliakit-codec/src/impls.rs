@@ -104,9 +104,7 @@ impl CanonicalDecode for alloc::string::String {
 #[cfg(feature = "alloc")]
 impl<T: CanonicalEncode> CanonicalEncode for alloc::vec::Vec<T> {
     fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
-        let len = u32::try_from(self.len())
-            .map_err(|_| CodecError::length_overflow("vector length exceeds u32::MAX items"))?;
-        len.encode(writer)?;
+        write_len(writer, self.len(), "vector length exceeds u32::MAX items")?;
         for item in self {
             item.encode(writer)?;
         }
@@ -117,15 +115,107 @@ impl<T: CanonicalEncode> CanonicalEncode for alloc::vec::Vec<T> {
 #[cfg(feature = "alloc")]
 impl<T: CanonicalDecode> CanonicalDecode for alloc::vec::Vec<T> {
     fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
-        let len = u32::decode(reader)?;
-        let len = usize::try_from(len)
-            .map_err(|_| CodecError::length_overflow("vector length does not fit usize"))?;
+        let len = read_len(reader, "vector length does not fit usize")?;
         let mut items = alloc::vec::Vec::new();
         for _ in 0..len {
             items.push(T::decode(reader)?);
         }
         Ok(items)
     }
+}
+
+#[cfg(feature = "alloc")]
+impl<K: CanonicalEncode, V: CanonicalEncode> CanonicalEncode
+    for alloc::collections::BTreeMap<K, V>
+{
+    fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
+        write_len(writer, self.len(), "map length exceeds u32::MAX entries")?;
+        for (key, value) in self {
+            key.encode(writer)?;
+            value.encode(writer)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<K: CanonicalDecode + Ord, V: CanonicalDecode> CanonicalDecode
+    for alloc::collections::BTreeMap<K, V>
+{
+    fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
+        let len = read_len(reader, "map length does not fit usize")?;
+        let mut entries = Self::new();
+        for _ in 0..len {
+            let key = K::decode(reader)?;
+            if let Some((last, _)) = entries.last_key_value() {
+                if key.cmp(last).is_le() {
+                    return Err(CodecError::invalid_value(
+                        "map keys must be strictly increasing",
+                    ));
+                }
+            }
+            let value = V::decode(reader)?;
+            entries.insert(key, value);
+        }
+        Ok(entries)
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<T: CanonicalEncode> CanonicalEncode for alloc::collections::BTreeSet<T> {
+    fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
+        write_len(writer, self.len(), "set length exceeds u32::MAX items")?;
+        for item in self {
+            item.encode(writer)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<T: CanonicalDecode + Ord> CanonicalDecode for alloc::collections::BTreeSet<T> {
+    fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
+        let len = read_len(reader, "set length does not fit usize")?;
+        let mut items = Self::new();
+        for _ in 0..len {
+            let item = T::decode(reader)?;
+            if let Some(last) = items.last() {
+                if item.cmp(last).is_le() {
+                    return Err(CodecError::invalid_value(
+                        "set items must be strictly increasing",
+                    ));
+                }
+            }
+            items.insert(item);
+        }
+        Ok(items)
+    }
+}
+
+/// Writes the `u32` little-endian item count shared by `Vec`, `BTreeMap`, and
+/// `BTreeSet`. `overflow` is the message for a count over `u32::MAX`.
+#[cfg(feature = "alloc")]
+fn write_len<W: EncodeSink + ?Sized>(
+    writer: &mut W,
+    len: usize,
+    overflow: &'static str,
+) -> Result<(), CodecError> {
+    let len = u32::try_from(len).map_err(|_| CodecError::length_overflow(overflow))?;
+    len.encode(writer)
+}
+
+/// Reads the `u32` little-endian item count shared by `Vec`, `BTreeMap`, and
+/// `BTreeSet`, and claims it from the source before the caller allocates or
+/// loops. `overflow` is the message for a count that does not fit `usize`.
+#[cfg(feature = "alloc")]
+fn read_len<R: DecodeSource + ?Sized>(
+    reader: &mut R,
+    overflow: &'static str,
+) -> Result<usize, CodecError> {
+    let len = u32::decode(reader)?;
+    let len = usize::try_from(len).map_err(|_| CodecError::length_overflow(overflow))?;
+    reader.claim_len(len)?;
+    Ok(len)
 }
 
 #[cfg(feature = "alloc")]
@@ -138,6 +228,7 @@ fn read_len_prefixed_bytes<R: DecodeSource + ?Sized>(
     let len = u32::decode(reader)?;
     let len = usize::try_from(len)
         .map_err(|_| CodecError::length_overflow("byte length does not fit usize"))?;
+    reader.claim_bytes(len)?;
 
     if let Some(remaining) = reader.remaining_len() {
         if len > remaining {
@@ -271,3 +362,44 @@ impl_tuple!(A);
 impl_tuple!(A, B);
 impl_tuple!(A, B, C);
 impl_tuple!(A, B, C, D);
+
+#[cfg(all(test, feature = "alloc"))]
+mod tests {
+    use super::*;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn write_len_writes_a_u32_le_count() {
+        let mut out = Vec::new();
+        write_len(&mut out, 0x0102_0304, "too long").unwrap();
+        assert_eq!(out, [4, 3, 2, 1]);
+
+        let mut out = Vec::new();
+        write_len(&mut out, u32::MAX as usize, "too long").unwrap();
+        assert_eq!(out, [0xff; 4]);
+    }
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn write_len_rejects_a_count_over_u32_max_without_writing() {
+        let mut out = Vec::new();
+        let err = write_len(&mut out, u32::MAX as usize + 1, "too long").unwrap_err();
+        assert_eq!(err, CodecError::length_overflow("too long"));
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn read_len_reads_the_count_and_claims_it() {
+        let mut reader = crate::LimitedReader::new(
+            &[3, 0, 0, 0, 9],
+            crate::DecodeLimits::new().with_max_total_items(5),
+        );
+        assert_eq!(read_len(&mut reader, "too long").unwrap(), 3);
+        assert_eq!(reader.remaining(), 1);
+        assert_eq!(reader.remaining_budget(), 2);
+        assert_eq!(
+            read_len(&mut crate::SliceReader::new(&[1, 0]), "too long").unwrap_err(),
+            CodecError::unexpected_eof()
+        );
+    }
+}
