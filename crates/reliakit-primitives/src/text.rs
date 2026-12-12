@@ -951,7 +951,7 @@ impl From<Identifier> for String {
 /// A DNS hostname following the RFC 1123 rules.
 ///
 /// Rules: non-empty, at most 253 characters total, split into dot-separated
-/// labels where each label is 1–63 characters of `[A-Za-z0-9-]` and does not
+/// labels where each label is 1-63 characters of `[A-Za-z0-9-]` and does not
 /// start or end with a hyphen. Empty labels (a leading, trailing, or doubled
 /// dot) are rejected. The check is case-preserving and does not resolve the name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

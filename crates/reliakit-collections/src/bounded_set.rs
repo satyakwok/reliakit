@@ -161,7 +161,9 @@ impl<T, const MAX: usize> BoundedSet<T, 0, MAX> {
     /// Removes all elements from the set and returns them as a `Vec<T>`,
     /// preserving insertion order. The set's allocation is retained.
     pub fn drain(&mut self) -> Vec<T> {
-        self.0.drain(..).collect()
+        let mut out = Vec::with_capacity(self.0.len());
+        out.append(&mut self.0);
+        out
     }
 }
 
@@ -372,5 +374,15 @@ mod tests {
         let drained = s.drain();
         assert!(drained.is_empty());
         assert!(s.is_empty());
+    }
+
+    #[test]
+    fn set_drain_retains_allocation() {
+        let mut s: BoundedSet<i32, 0, 10> = BoundedSet::new(vec![1, 2, 3]).unwrap();
+        let before = s.0.capacity();
+        let drained = s.drain();
+        assert_eq!(drained, vec![1, 2, 3]);
+        assert!(s.is_empty());
+        assert!(s.0.capacity() >= before);
     }
 }
