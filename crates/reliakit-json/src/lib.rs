@@ -94,6 +94,7 @@ mod number;
 mod parse;
 #[cfg(feature = "primitives")]
 mod primitives;
+mod stream;
 mod value;
 mod write;
 
@@ -112,6 +113,7 @@ pub use number::JsonNumber;
 pub use parse::{parse, parse_str, parse_with_limits};
 #[cfg(feature = "primitives")]
 pub use primitives::{JsonExtractError, JsonExtractErrorKind};
+pub use stream::{JsonEvent, NumberToken, Streamer, StringToken};
 pub use value::{JsonMember, JsonObject, JsonValue};
 pub use write::{to_compact_string, to_compact_vec};
 
@@ -150,6 +152,13 @@ mod tests {
         assert_eq!(kind("\u{0B}1"), JsonErrorKind::UnexpectedByte);
     }
 
+    #[test]
+    fn parse_decodes_surrogate_pair_to_exact_scalar() {
+        assert_eq!(
+            parse_str(r#""\uD834\uDD1E""#).unwrap(),
+            JsonValue::String("\u{1D11E}".into())
+        );
+    }
     // ---- structure --------------------------------------------------------
 
     #[test]
