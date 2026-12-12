@@ -371,7 +371,7 @@ supported Rust version adalah **1.85**.
 | [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit) | Token-bucket rate limiter | Kamu membatasi seberapa sering sesuatu boleh terjadi. | Rilis (1.0) |
 | [`reliakit-timeout`](https://crates.io/crates/reliakit-timeout) | Deadline / budget waktu | Kamu melacak apakah sebuah budget sudah habis. | Rilis (1.0) |
 | [`reliakit-core`](https://crates.io/crates/reliakit-core) | Trait `Clock` bersama + clock | Kamu mau sumber waktu `u64` siap pakai untuk crate resilience. | Rilis (1.0) |
-| [`reliakit-derive`](https://crates.io/crates/reliakit-derive) | Macro derive untuk trait codec + JSON | Kamu mau `#[derive(...)]` daripada menulis encode/decode manual. | Rilis (1.0) |
+| [`reliakit-derive`](https://crates.io/crates/reliakit-derive) | Macro derive untuk trait codec + JSON | Kamu mau `#[derive(...)]` daripada menulis encode/decode manual. | Rilis (1.1) |
 | [`reliakit-decide`](https://crates.io/crates/reliakit-decide) | Decision engine deterministik berbasis utility | Kamu mau keputusan yang bertingkat, bisa dijelaskan, dan bisa dites (routing, seleksi, kapan memanggil LLM). | Rilis (1.0) |
 
 Crate resilience (`backoff`, `bulkhead`, `circuit`, `ratelimit`, `timeout`)
