@@ -53,6 +53,7 @@
 //! | `ratelimit` | [`reliakit_ratelimit`] as [`ratelimit`] |
 //! | `timeout` | [`reliakit_timeout`] as [`timeout`] |
 //! | `json` | [`reliakit_json`] as [`json`] |
+//! | `chunk` | [`reliakit_chunk`] as [`chunk`] |
 //! | `derive` | [`reliakit_derive`] as [`mod@derive`] |
 //! | `decide` | [`reliakit_decide`] as [`decide`] |
 //! | `full` | all of the above |
@@ -105,6 +106,9 @@ pub use reliakit_timeout as timeout;
 
 #[cfg(feature = "json")]
 pub use reliakit_json as json;
+
+#[cfg(feature = "chunk")]
+pub use reliakit_chunk as chunk;
 
 /// The derive macros, re-exported from [`reliakit_derive`].
 ///

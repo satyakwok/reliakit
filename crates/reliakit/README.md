@@ -60,7 +60,7 @@ Enable only the building blocks you need:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.1", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.2", features = ["ratelimit", "secret"] }
 ```
 
 ```rust
@@ -72,14 +72,14 @@ use reliakit::secret::Secret;
 
 ```toml
 [dependencies]
-reliakit = { version = "1.1", default-features = false, features = ["alloc", "primitives"] }
+reliakit = { version = "1.2", default-features = false, features = ["alloc", "primitives"] }
 ```
 
 Everything at once:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.1", features = ["full"] }
+reliakit = { version = "1.2", features = ["full"] }
 ```
 
 ## Examples
@@ -135,6 +135,7 @@ See [`examples/typed_json.rs`](./examples/typed_json.rs).
 | `ratelimit` | `reliakit::ratelimit` | [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit), token-bucket rate limiter |
 | `timeout` | `reliakit::timeout` | [`reliakit-timeout`](https://crates.io/crates/reliakit-timeout), deadlines and timeouts |
 | `json` | `reliakit::json` | [`reliakit-json`](https://crates.io/crates/reliakit-json), strict, bounded JSON |
+| `chunk` | `reliakit::chunk` | [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk), content-defined chunking |
 | `derive` | `reliakit::derive` | [`reliakit-derive`](https://crates.io/crates/reliakit-derive), derive macros |
 | `decide` | `reliakit::decide` | [`reliakit-decide`](https://crates.io/crates/reliakit-decide), utility decision engine |
 
@@ -159,7 +160,7 @@ feature for the modules whose owned storage is gated behind it: `primitives`,
 `secret`, `validate`, `collections`, `codec`, `csv`, and `health`. `json` and
 `decide` always include `alloc` on their own, so they need no extra feature. The
 pure-`core` blocks (`backoff`, `retry`, `bulkhead`, `circuit`, `ratelimit`,
-`timeout`) need neither `std` nor `alloc`.
+`timeout`, `chunk`) need neither `std` nor `alloc`.
 
 ## Safety
 
@@ -172,7 +173,7 @@ Rust `1.85` and newer. No nightly features are used.
 
 ## Status
 
-Published to crates.io at `1.1`. A thin re-export layer over the `reliakit-*`
+Published to crates.io at `1.2`. A thin re-export layer over the `reliakit-*`
 building blocks; its public surface is the set of feature flags, which may gain
 backward-compatible additions.
 
