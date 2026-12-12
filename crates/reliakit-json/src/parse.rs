@@ -135,6 +135,18 @@ impl<'a> Parser<'a> {
         self.nodes = self.nodes.saturating_add(1);
     }
 
+    /// Enters a child value: errors raised until the matching
+    /// [`pop_path`](Self::pop_path) report this segment in their path.
+    pub(super) fn push_path(&mut self, segment: JsonPathSegment) {
+        self.path.push(segment);
+    }
+
+    /// Leaves the child value entered by the last
+    /// [`push_path`](Self::push_path). Does nothing at the root.
+    pub(super) fn pop_path(&mut self) {
+        self.path.pop();
+    }
+
     pub(super) fn peek(&self) -> Option<u8> {
         self.input.get(self.pos).copied()
     }

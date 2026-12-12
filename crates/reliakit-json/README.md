@@ -124,6 +124,9 @@ by `JsonLimits` rather than constant. Cumulative limits (such as total nodes
 and total decoded string bytes) still trip during the scan even if spans are
 never decoded.
 
+An input that `parse` rejects is rejected by the streamer with the same error:
+same kind, byte offset, line, column, and JSON path (`$.users[4].email`).
+
 ```rust
 use reliakit_json::{JsonEvent, JsonLimits, Streamer};
 

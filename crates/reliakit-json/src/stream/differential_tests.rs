@@ -94,6 +94,8 @@ fn assert_agree(input: &[u8], limits: JsonLimits) {
             assert_eq!(a.offset(), b.offset(), "offset differs for {shown:?}");
             assert_eq!(a.line(), b.line(), "line differs for {shown:?}");
             assert_eq!(a.column(), b.column(), "column differs for {shown:?}");
+            assert_eq!(a.path(), b.path(), "path differs for {shown:?}");
+            assert_eq!(a, b, "error differs for {shown:?}");
         }
         (Ok(_), Err(e)) => panic!("parse accepted, streamer rejected {shown:?}: {e}"),
         (Err(e), Ok(_)) => panic!("parse rejected, streamer accepted {shown:?}: {e}"),

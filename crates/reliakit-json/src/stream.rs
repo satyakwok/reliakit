@@ -10,7 +10,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use crate::error::{JsonError, JsonErrorKind, JsonLimitKind};
+use crate::error::{JsonError, JsonErrorKind, JsonLimitKind, JsonPathSegment};
 use crate::limits::JsonLimits;
 use crate::number::JsonNumber;
 use crate::parse::{self, Parser};
@@ -162,6 +162,9 @@ impl Expecting {
 pub struct Streamer<'a> {
     parser: Parser<'a>,
     seen_keys: Vec<BTreeSet<String>>,
+    /// The key whose value has not started yet. It becomes a path segment
+    /// when the value starts, the same point at which `parse` records it.
+    pending_key: Option<String>,
     state: State,
     /// Open containers. The count is only used for arrays (items so far).
     containers: Vec<(Container, usize)>,
@@ -180,6 +183,7 @@ impl<'a> Streamer<'a> {
         Ok(Self {
             parser: Parser::new(input, limits),
             seen_keys: Vec::new(),
+            pending_key: None,
             containers: Vec::new(),
             state: State::ExpectValue,
         })
@@ -236,12 +240,22 @@ impl<'a> Streamer<'a> {
     }
 
     /// Runs at the first byte of every value, in the same order as
-    /// `parse`: array item limit, then total nodes. Counts the value.
+    /// `parse`: array item limit, then the path segment of the value, then
+    /// total nodes. Counts the value.
     fn begin_value(&mut self) -> Result<(), JsonError> {
-        if let Some((Container::Arr, items)) = self.containers.last() {
-            if *items >= self.parser.limits().max_array_items() {
-                return Err(self.parser.limit(JsonLimitKind::ArrayItems));
+        match self.containers.last() {
+            Some((Container::Arr, items)) => {
+                if *items >= self.parser.limits().max_array_items() {
+                    return Err(self.parser.limit(JsonLimitKind::ArrayItems));
+                }
+                self.parser.push_path(JsonPathSegment::Index(*items));
             }
+            Some((Container::Obj, _)) => {
+                let key = self.pending_key.take().unwrap_or_default();
+                self.parser.push_path(JsonPathSegment::Key(key));
+            }
+            // The root value has no segment.
+            None => {}
         }
         self.parser.add_node();
         if self.parser.nodes() > self.parser.limits().max_total_nodes() {
@@ -256,6 +270,9 @@ impl<'a> Streamer<'a> {
     /// Runs after a value is complete; the parent container decides what
     /// may follow.
     fn finish_value(&mut self) {
+        // Leave the segment pushed by `begin_value`. The root pushed none,
+        // and popping an empty path does nothing.
+        self.parser.pop_path();
         self.state = match self.containers.last() {
             Some((Container::Obj, _)) => State::AfterObjValue,
             Some((Container::Arr, _)) => State::AfterArrValue,
@@ -268,7 +285,7 @@ impl<'a> Streamer<'a> {
     /// Each call scans just far enough to produce one event, skipping
     /// whitespace and the `,` and `:` separators, which have no event of
     /// their own. Validation matches [`parse`](crate::parse::parse) exactly:
-    /// the same errors, at the same offset, line and column, and under the
+    /// the same errors, at the same offset, line, column and path, and under the
     /// same [`JsonLimits`]. Limits that accumulate across the document (total
     /// nodes, total decoded string bytes) are enforced here, during the scan,
     /// so they trip even if you never decode a string or number.
@@ -329,7 +346,9 @@ impl<'a> Streamer<'a> {
                 self.on_key()
             }
             b'"' => self.on_string_value(),
-            b't' | b'f' | b'n' => self.on_literal_value(byte),
+            b't' => self.on_literal_value(b"true", JsonEvent::Bool(true)),
+            b'f' => self.on_literal_value(b"false", JsonEvent::Bool(false)),
+            b'n' => self.on_literal_value(b"null", JsonEvent::Null),
             b'-' | b'0'..=b'9' => self.on_number_value(),
             _ => Err(self.handle_invalid_byte()),
         }
@@ -385,7 +404,11 @@ impl<'a> Streamer<'a> {
             JsonLimitKind::KeyBytes,
         )?;
 
-        let seen = self.seen_keys.last_mut().expect("key outside an object");
+        // A key is only read inside an object, which always has a key set.
+        // Report a broken invariant as an error, never as a panic.
+        let Some(seen) = self.seen_keys.last_mut() else {
+            return Err(self.parser.error(JsonErrorKind::UnexpectedByte));
+        };
         if !seen.insert(key.clone()) {
             return Err(self
                 .parser
@@ -395,17 +418,16 @@ impl<'a> Streamer<'a> {
             return Err(self.parser.limit(JsonLimitKind::ObjectMembers));
         }
 
+        self.pending_key = Some(key.clone());
         self.state = State::AfterKey;
         Ok(JsonEvent::Key(key))
     }
 
-    fn on_literal_value(&mut self, byte: u8) -> Result<JsonEvent<'a>, JsonError> {
-        let (word, event): (&[u8], JsonEvent<'a>) = match byte {
-            b't' => (b"true", JsonEvent::Bool(true)),
-            b'f' => (b"false", JsonEvent::Bool(false)),
-            b'n' => (b"null", JsonEvent::Null),
-            _ => unreachable!("caller passes only t, f or n"),
-        };
+    fn on_literal_value(
+        &mut self,
+        word: &[u8],
+        event: JsonEvent<'a>,
+    ) -> Result<JsonEvent<'a>, JsonError> {
         // Only the validation matters here; the returned value is unused.
         self.parser.parse_literal(word, JsonValue::Null)?;
         self.finish_value();
@@ -426,7 +448,10 @@ impl<'a> Streamer<'a> {
     fn on_number_value(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let span = self.parser.scan_number()?;
         let start = span.start;
-        let raw = core::str::from_utf8(&self.parser.input()[span]).expect("validated UTF-8");
+        // The whole input was checked as UTF-8 up front and a number is
+        // ASCII, so this cannot fail. It is still an error, never a panic.
+        let raw = core::str::from_utf8(&self.parser.input()[span])
+            .map_err(|_| self.parser.error(JsonErrorKind::InvalidUtf8))?;
         self.finish_value();
         Ok(JsonEvent::Number(NumberToken { raw, start }))
     }
@@ -450,6 +475,77 @@ mod state_machine_tests {
                 _ => n += 1,
             }
         }
+    }
+
+    /// The path of the first error, in `$.key[index]` form.
+    fn error_path(input: &[u8]) -> String {
+        let err = drain(input).expect_err("input must be rejected");
+        let parsed = crate::parse::parse(input).expect_err("parse must reject it too");
+        assert_eq!(err, parsed, "streamer and parse disagree");
+        alloc::format!("{}", err.path().expect("streamer errors carry a path"))
+    }
+
+    #[test]
+    fn errors_carry_the_path_of_the_value_being_read() {
+        // Root level: an empty path.
+        assert_eq!(error_path(b"x"), "$");
+        assert_eq!(error_path(b"[1] 2"), "$");
+        // Array items are indexed from the value's first byte on.
+        assert_eq!(error_path(b"[x"), "$[0]");
+        assert_eq!(error_path(b"[1, 2, x]"), "$[2]");
+        assert_eq!(error_path(b"[1,"), "$[1]");
+        assert_eq!(error_path(b"[1,]"), "$[1]");
+        // Between items the path is the array itself.
+        assert_eq!(error_path(b"[1 2]"), "$");
+        assert_eq!(error_path(b"[[1] x]"), "$");
+        // A key joins the path once its value starts, not before.
+        assert_eq!(error_path(br#"{"a" 1}"#), "$");
+        assert_eq!(error_path(br#"{"a":"#), "$.a");
+        assert_eq!(error_path(br#"{"a": x}"#), "$.a");
+        assert_eq!(error_path(br#"{"a": 1 x}"#), "$");
+        assert_eq!(error_path(br#"{"a": 1, "a": 2}"#), "$");
+        assert_eq!(error_path(br#"{"a": 1, "b": tru}"#), "$.b");
+        // Nested values, and siblings after a closed container.
+        assert_eq!(
+            error_path(br#"{"a": [1, {"b": [true, x]}]}"#),
+            "$.a[1].b[1]"
+        );
+        assert_eq!(error_path(br#"{"a": [1, {"b": []}, x]}"#), "$.a[2]");
+        assert_eq!(
+            error_path(br#"{"a": {"b": {}}, "c": [[], [x]]}"#),
+            "$.c[1][0]"
+        );
+        assert_eq!(error_path(br#"[{"a": 1}, {"b": "\q"}]"#), "$[1].b");
+    }
+
+    #[test]
+    fn limit_errors_carry_the_same_path_as_parse() {
+        let limits = JsonLimits::default()
+            .with_max_depth(2)
+            .with_max_array_items(2)
+            .with_max_total_nodes(6);
+        let path = |input: &[u8]| {
+            let mut s = Streamer::new(input, limits).unwrap();
+            let err = loop {
+                match s.next_event() {
+                    Ok(JsonEvent::Eof) => panic!("input must be rejected"),
+                    Ok(_) => {}
+                    Err(err) => break err,
+                }
+            };
+            assert_eq!(
+                err,
+                crate::parse::parse_with_limits(input, limits).unwrap_err()
+            );
+            alloc::format!("{}", err.path().unwrap())
+        };
+        // The item limit is checked before the item gets its index.
+        assert_eq!(path(b"[1, 2, 3]"), "$");
+        assert_eq!(path(br#"{"a": [1, 2, 3]}"#), "$.a");
+        // Depth and node limits are checked on the value itself.
+        assert_eq!(path(b"[[[1]]]"), "$[0][0]");
+        assert_eq!(path(br#"[{"a": {}}]"#), "$[0].a");
+        assert_eq!(path(br#"{"a": 1, "b": 2, "c": [1, 2], "d": 3}"#), "$.d");
     }
 
     #[test]
