@@ -149,7 +149,10 @@ impl<R: Read, T: Borrow<GearTable>> ReadChunker<R, T> {
         self.offset = self.offset.wrapping_add(self.lent as u64);
         self.lent = 0;
 
-        while !self.done && self.filled < self.buffer.len() {
+        while self.filled < self.buffer.len() {
+            if self.done {
+                break;
+            }
             match self.reader.read(&mut self.buffer[self.filled..]) {
                 Ok(0) => self.done = true,
                 // A reader must not report more than the space it was given;

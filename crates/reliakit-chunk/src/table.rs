@@ -130,10 +130,10 @@ impl GearTable {
     /// ```
     pub const fn with_seed(seed: u64) -> Self {
         let mut gear = GEAR;
-        let mut index = 0;
-        while index < gear.len() {
+        let mut index = gear.len();
+        while index > 0 {
+            index -= 1;
             gear[index] ^= seed;
-            index += 1;
         }
         Self { gear }
     }
