@@ -3,6 +3,7 @@
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use crate::error::{JsonError, JsonErrorKind, JsonLimitKind, JsonPath, JsonPathSegment};
 use crate::limits::JsonLimits;
@@ -22,6 +23,22 @@ pub fn parse_str(input: &str) -> Result<JsonValue, JsonError> {
 
 /// Parses a JSON value from UTF-8 bytes with explicit [`JsonLimits`].
 pub fn parse_with_limits(input: &[u8], limits: JsonLimits) -> Result<JsonValue, JsonError> {
+    validate_input(input, &limits)?;
+
+    let mut parser = Parser::new(input, limits);
+    parser.skip_ws();
+    let value = parser.parse_value(0)?;
+    parser.skip_ws();
+    if parser.pos != parser.input.len() {
+        return Err(parser.error(JsonErrorKind::TrailingData));
+    }
+    Ok(value)
+}
+
+/// Whole-input checks shared by `parse` and the streamer: size limit,
+/// UTF-8 validity and no leading byte-order mark. The `Parser` assumes
+/// its input already passed these.
+pub(super) fn validate_input(input: &[u8], limits: &JsonLimits) -> Result<(), JsonError> {
     if input.len() > limits.max_input_bytes() {
         return Err(JsonError::new(
             JsonErrorKind::LimitExceeded(JsonLimitKind::InputBytes),
@@ -48,14 +65,7 @@ pub fn parse_with_limits(input: &[u8], limits: JsonLimits) -> Result<JsonValue, 
         );
     }
 
-    let mut parser = Parser::new(input, limits);
-    parser.skip_ws();
-    let value = parser.parse_value(0)?;
-    parser.skip_ws();
-    if parser.pos != parser.input.len() {
-        return Err(parser.error(JsonErrorKind::TrailingData));
-    }
-    Ok(value)
+    Ok(())
 }
 
 fn line_column(input: &[u8], offset: usize) -> (usize, usize) {
@@ -72,13 +82,7 @@ fn line_column(input: &[u8], offset: usize) -> (usize, usize) {
     (line, column)
 }
 
-/// Byte range of a token in the input.
-struct Span {
-    start: usize,
-    end: usize,
-}
-
-struct Parser<'a> {
+pub(super) struct Parser<'a> {
     input: &'a [u8],
     pos: usize,
     line: usize,
@@ -90,7 +94,7 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(input: &'a [u8], limits: JsonLimits) -> Self {
+    pub(super) fn new(input: &'a [u8], limits: JsonLimits) -> Self {
         Self {
             input,
             pos: 0,
@@ -103,11 +107,39 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn peek(&self) -> Option<u8> {
+    pub(super) fn position(&self) -> usize {
+        self.pos
+    }
+
+    pub(super) fn line(&self) -> usize {
+        self.line
+    }
+
+    pub(super) fn column(&self) -> usize {
+        self.column
+    }
+
+    pub(super) fn input(&self) -> &'a [u8] {
+        self.input
+    }
+
+    pub(super) fn limits(&self) -> &JsonLimits {
+        &self.limits
+    }
+
+    pub(super) fn nodes(&self) -> usize {
+        self.nodes
+    }
+
+    pub(super) fn add_node(&mut self) {
+        self.nodes = self.nodes.saturating_add(1);
+    }
+
+    pub(super) fn peek(&self) -> Option<u8> {
         self.input.get(self.pos).copied()
     }
 
-    fn bump(&mut self) -> u8 {
+    pub(super) fn bump(&mut self) -> u8 {
         let b = self.input[self.pos];
         self.pos += 1;
         if b == b'\n' {
@@ -119,7 +151,7 @@ impl<'a> Parser<'a> {
         b
     }
 
-    fn skip_ws(&mut self) {
+    pub(super) fn skip_ws(&mut self) {
         while let Some(b) = self.peek() {
             if matches!(b, b' ' | b'\t' | b'\n' | b'\r') {
                 self.bump();
@@ -129,17 +161,23 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn error(&self, kind: JsonErrorKind) -> JsonError {
+    pub(super) fn error(&self, kind: JsonErrorKind) -> JsonError {
         JsonError::new(kind, self.pos, self.line, self.column)
             .with_path(JsonPath::from_segments(self.path.clone()))
     }
 
-    fn error_at(&self, kind: JsonErrorKind, pos: usize, line: usize, column: usize) -> JsonError {
+    pub(super) fn error_at(
+        &self,
+        kind: JsonErrorKind,
+        pos: usize,
+        line: usize,
+        column: usize,
+    ) -> JsonError {
         JsonError::new(kind, pos, line, column)
             .with_path(JsonPath::from_segments(self.path.clone()))
     }
 
-    fn limit(&self, kind: JsonLimitKind) -> JsonError {
+    pub(super) fn limit(&self, kind: JsonLimitKind) -> JsonError {
         self.error(JsonErrorKind::LimitExceeded(kind))
     }
 
@@ -177,7 +215,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_literal(&mut self, word: &[u8], value: JsonValue) -> Result<JsonValue, JsonError> {
+    pub(super) fn parse_literal(
+        &mut self,
+        word: &[u8],
+        value: JsonValue,
+    ) -> Result<JsonValue, JsonError> {
         for &expected in word {
             match self.peek() {
                 Some(b) if b == expected => {
@@ -349,7 +391,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Decode mode: runs the walk and materializes the `String`.
-    fn parse_string(
+    pub(super) fn parse_string(
         &mut self,
         max_bytes: usize,
         limit_kind: JsonLimitKind,
@@ -357,6 +399,18 @@ impl<'a> Parser<'a> {
         let mut out = String::new();
         self.walk_string(Some(&mut out), max_bytes, limit_kind)?;
         Ok(out)
+    }
+
+    /// Scan mode: runs the same walk without allocating and returns the
+    /// token's byte range (both quotes included).
+    pub(super) fn scan_string(
+        &mut self,
+        max_bytes: usize,
+        limit_kind: JsonLimitKind,
+    ) -> Result<Range<usize>, JsonError> {
+        let start = self.pos;
+        self.walk_string(None, max_bytes, limit_kind)?;
+        Ok(start..self.pos)
     }
 
     /// Decodes a single escape (the leading `\` is already consumed) and
@@ -390,15 +444,11 @@ impl<'a> Parser<'a> {
                         return Err(self.error(JsonErrorKind::LoneSurrogate));
                     }
                     let scalar = 0x10000 + (((hi as u32) - 0xD800) << 10) + ((lo as u32) - 0xDC00);
-                    return Ok(
-                        char::from_u32(scalar).expect("valid scalar from surrogate pair")
-                    );
+                    return Ok(char::from_u32(scalar).expect("valid scalar from surrogate pair"));
                 } else if (0xDC00..=0xDFFF).contains(&hi) {
                     return Err(self.error(JsonErrorKind::LoneSurrogate));
                 } else {
-                    return Ok(
-                        char::from_u32(hi as u32).expect("non-surrogate is a valid scalar")
-                    );
+                    return Ok(char::from_u32(hi as u32).expect("non-surrogate is a valid scalar"));
                 }
             }
             Some(_) => return Err(self.error(JsonErrorKind::InvalidEscape)),
@@ -425,8 +475,8 @@ impl<'a> Parser<'a> {
     }
 
     /// The single walk over a number token. Validates length and grammar,
-    /// and returns the token span without allocating.
-    fn walk_number(&mut self) -> Result<Span, JsonError> {
+    /// and returns the token's byte range without allocating.
+    fn walk_number(&mut self) -> Result<Range<usize>, JsonError> {
         let start = self.pos;
         let start_line = self.line;
         let start_column = self.column;
@@ -455,21 +505,44 @@ impl<'a> Parser<'a> {
                 start_column,
             ));
         }
-        Ok(Span {
-            start,
-            end: self.pos,
-        })
+        Ok(start..self.pos)
     }
 
     /// Decode mode: runs the walk, then materializes the number.
     fn parse_number(&mut self) -> Result<JsonValue, JsonError> {
         let span = self.walk_number()?;
-        let text = core::str::from_utf8(&self.input[span.start..span.end])
-            .expect("validated UTF-8");
-        Ok(JsonValue::Number(JsonNumber::from_validated(
-            text.to_string(),
-        )))
+        Ok(JsonValue::Number(decode_number(self.input, span)))
     }
+
+    /// Scan mode: runs the same walk and returns the token's byte range.
+    pub(super) fn scan_number(&mut self) -> Result<Range<usize>, JsonError> {
+        self.walk_number()
+    }
+}
+
+/// Re-decodes a string span returned by `scan_string`.
+///
+/// Errors from here are relative to the span, not the full input. After a
+/// successful scan it cannot fail.
+pub(super) fn decode_string(
+    input: &[u8],
+    limits: &JsonLimits,
+    span: Range<usize>,
+) -> Result<String, JsonError> {
+    let mut cursor = Parser::new(&input[span], *limits);
+    let mut out = String::new();
+    cursor.walk_string(
+        Some(&mut out),
+        limits.max_string_bytes(),
+        JsonLimitKind::StringBytes,
+    )?;
+    Ok(out)
+}
+
+/// Re-decodes a number span returned by `scan_number`.
+pub(super) fn decode_number(input: &[u8], span: Range<usize>) -> JsonNumber {
+    let text = core::str::from_utf8(&input[span]).expect("validated UTF-8");
+    JsonNumber::from_validated(text.to_string())
 }
 
 fn utf8_len(lead: u8) -> usize {
