@@ -334,7 +334,7 @@ reliakit-primitives  = "1.1"
 reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
 reliakit-collections = "1.1"
-reliakit-codec       = "1.0"
+reliakit-codec       = "1.1"
 reliakit-json        = "1.0"
 reliakit-csv         = "1.0"
 reliakit-backoff     = "1.1"
@@ -356,22 +356,22 @@ supported Rust version adalah **1.85**.
 
 | Crate | Tujuan | Pakai saat | Status |
 |---|---|---|---|
-| [`reliakit-primitives`](https://crates.io/crates/reliakit-primitives) | Tipe primitive yang tervalidasi | Kamu mau `Email`, `Port`, `Percent`, `BoundedStr`, … alih-alih string/angka yang tidak dicek. | Rilis (1.0) |
+| [`reliakit-primitives`](https://crates.io/crates/reliakit-primitives) | Tipe primitive yang tervalidasi | Kamu mau `Email`, `Port`, `Percent`, `BoundedStr`, … alih-alih string/angka yang tidak dicek. | Rilis (1.1) |
 | [`reliakit-secret`](https://crates.io/crates/reliakit-secret) | Wrapper redaksi secret | Sebuah nilai tidak boleh bocor lewat `Debug`/`Display`/log. | Rilis (1.0) |
 | [`reliakit-validate`](https://crates.io/crates/reliakit-validate) | Trait validation + agregasi error | Kamu mau mengumpulkan semua error field sekaligus. | Rilis (1.0) |
-| [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Tipe bounded collection | Sebuah collection harus tetap dalam rentang ukuran tetap. | Rilis (1.0) |
-| [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Encoding/decoding binary kanonik | Kamu butuh byte deterministik (cache key, fixture, framing). | Rilis (1.0) |
+| [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Tipe bounded collection | Sebuah collection harus tetap dalam rentang ukuran tetap. | Rilis (1.1) |
+| [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Encoding/decoding binary kanonik | Kamu butuh byte deterministik (cache key, fixture, framing). | Rilis (1.1) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | JSON ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing JSON yang tidak terpercaya atau butuh output yang bisa diprediksi. | Rilis (1.0) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | CSV ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing CSV yang tidak terpercaya atau butuh output yang reproducible. | Rilis (1.0) |
-| [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Delay retry backoff + jitter | Kamu me-retry sebuah operasi dan mau spacing yang eksplisit. | Rilis (1.0) |
-| [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Helper retry yang runtime-agnostic (sync + async) | Kamu me-retry operasi yang bisa gagal dan mau batas percobaan, backoff, dan classifier error tanpa memaksakan sebuah runtime. | Rilis (1.0) |
-| [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | Kamu membatasi berapa operasi yang jalan sekaligus dan membuang sisanya. | Rilis (1.0) |
+| [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Delay retry backoff + jitter | Kamu me-retry sebuah operasi dan mau spacing yang eksplisit. | Rilis (1.1) |
+| [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Helper retry yang runtime-agnostic (sync + async) | Kamu me-retry operasi yang bisa gagal dan mau batas percobaan, backoff, dan classifier error tanpa memaksakan sebuah runtime. | Rilis (1.1) |
+| [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | Kamu membatasi berapa operasi yang jalan sekaligus dan membuang sisanya. | Rilis (1.1) |
 | [`reliakit-health`](https://crates.io/crates/reliakit-health) | Status health + aggregator yang sadar-kritikalitas | Kamu mengekspos endpoint `/health`/`readyz` atau halaman status. | Rilis (1.0) |
-| [`reliakit-circuit`](https://crates.io/crates/reliakit-circuit) | State machine circuit breaker | Kamu mau berhenti memanggil dependency yang gagal. | Rilis (1.0) |
+| [`reliakit-circuit`](https://crates.io/crates/reliakit-circuit) | State machine circuit breaker | Kamu mau berhenti memanggil dependency yang gagal. | Rilis (1.1) |
 | [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit) | Token-bucket rate limiter | Kamu membatasi seberapa sering sesuatu boleh terjadi. | Rilis (1.0) |
 | [`reliakit-timeout`](https://crates.io/crates/reliakit-timeout) | Deadline / budget waktu | Kamu melacak apakah sebuah budget sudah habis. | Rilis (1.0) |
 | [`reliakit-core`](https://crates.io/crates/reliakit-core) | Trait `Clock` bersama + clock | Kamu mau sumber waktu `u64` siap pakai untuk crate resilience. | Rilis (1.0) |
-| [`reliakit-derive`](https://crates.io/crates/reliakit-derive) | Macro derive untuk trait codec + JSON | Kamu mau `#[derive(...)]` daripada menulis encode/decode manual. | Rilis (1.0) |
+| [`reliakit-derive`](https://crates.io/crates/reliakit-derive) | Macro derive untuk trait codec + JSON | Kamu mau `#[derive(...)]` daripada menulis encode/decode manual. | Rilis (1.1) |
 | [`reliakit-decide`](https://crates.io/crates/reliakit-decide) | Decision engine deterministik berbasis utility | Kamu mau keputusan yang bertingkat, bisa dijelaskan, dan bisa dites (routing, seleksi, kapan memanggil LLM). | Rilis (1.0) |
 
 Crate resilience (`backoff`, `bulkhead`, `circuit`, `ratelimit`, `timeout`)
