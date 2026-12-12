@@ -75,7 +75,7 @@ brain.add(Action::new("fight").consider(Curve::Linear, health));  // strong when
 assert_eq!(brain.decide().unwrap().id, "flee"); // low health -> flee wins
 ```
 
-A complete runnable example is in [`examples/agent_brain.rs`](./examples/agent_brain.rs):
+A complete runnable example is in [`examples/agent_brain.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit-decide/examples/agent_brain.rs):
 
 ```sh
 cargo run -p reliakit-decide --example agent_brain

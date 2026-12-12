@@ -140,7 +140,7 @@ itself; the hook is yours.
 
 `RollingBreaker` exposes the same `_observed` variants.
 
-See [`examples/basic.rs`](./examples/basic.rs) for a complete request loop that
+See [`examples/basic.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit-circuit/examples/basic.rs) for a complete request loop that
 trips, rejects fast, recovers, and closes again.
 
 ## API

@@ -95,7 +95,7 @@ cargo run -p reliakit --example resilient_client \
   --features "timeout ratelimit circuit backoff"
 ```
 
-See [`examples/resilient_client.rs`](./examples/resilient_client.rs).
+See [`examples/resilient_client.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit/examples/resilient_client.rs).
 
 **A config check**: validate a service config from raw, untrusted strings,
 reporting every problem at once with the credential kept out of logs:
@@ -105,7 +105,7 @@ cargo run -p reliakit --example config_check \
   --features "primitives validate secret"
 ```
 
-See [`examples/config_check.rs`](./examples/config_check.rs).
+See [`examples/config_check.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit/examples/config_check.rs).
 
 **Typed JSON**: parse untrusted JSON strictly, then lift the raw fields into
 validated primitive types:
@@ -114,7 +114,7 @@ validated primitive types:
 cargo run -p reliakit --example typed_json --features "json primitives"
 ```
 
-See [`examples/typed_json.rs`](./examples/typed_json.rs).
+See [`examples/typed_json.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit/examples/typed_json.rs).
 
 ## Building Blocks
 

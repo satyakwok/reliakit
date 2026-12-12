@@ -93,7 +93,7 @@ if !limiter.try_acquire(now, 5) {
 }
 ```
 
-See [`examples/basic.rs`](./examples/basic.rs) for a complete loop that bursts,
+See [`examples/basic.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit-ratelimit/examples/basic.rs) for a complete loop that bursts,
 gets throttled, and recovers.
 
 ## API
