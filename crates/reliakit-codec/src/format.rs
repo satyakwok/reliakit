@@ -7,6 +7,10 @@
 //! - `bool` is exactly `0x00` or `0x01`,
 //! - strings are UTF-8 bytes prefixed by a `u32` little-endian byte length,
 //! - vectors are prefixed by a `u32` little-endian item count,
+//! - `BTreeMap<K, V>` is prefixed by a `u32` little-endian entry count, followed
+//!   by each key and its value, in ascending `Ord` order of the keys,
+//! - `BTreeSet<T>` is prefixed by a `u32` little-endian item count, followed by
+//!   each item in ascending `Ord` order,
 //! - `Option<T>` and `Result<T, E>` use one-byte tags,
 //! - fixed arrays and tuples encode fields in declaration order.
 //!
@@ -16,7 +20,12 @@
 //! the layouts above will not change in a backwards-incompatible way without a
 //! major version bump. Encoded bytes are safe to persist, hash, and sign.
 //!
-//! Floats, pointer-sized integers, hash maps, unordered maps, schema
+//! Decoding a map or set rejects keys that are not strictly increasing, so
+//! out-of-order and duplicate keys are errors and each value keeps exactly one
+//! valid encoding. The order comes from the key type's `Ord` implementation,
+//! which is therefore part of the format: changing it changes the bytes.
+//!
+//! Floats, pointer-sized integers, `HashMap` and other unordered maps, schema
 //! negotiation, and non-canonical alternatives are not part of this initial
 //! format. They are omitted because their representation or ordering can be
 //! platform-dependent, ambiguous, or outside this crate's first-version scope.

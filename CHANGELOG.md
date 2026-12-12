@@ -8,6 +8,13 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+### Added
+
+- `reliakit-codec` 1.1.0: `CanonicalEncode` and `CanonicalDecode` for `BTreeMap`
+  and `BTreeSet` behind the `alloc` feature. Entries are written in key order
+  after a `u32` count, and decoding rejects out-of-order or duplicate keys.
+  Existing encodings are unchanged.
+
 ## reliakit-collections 1.1.0 - 2026-12-11
 
 ### Added

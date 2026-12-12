@@ -82,6 +82,7 @@ pub use helpers::encode_to_vec;
 #[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use alloc::string::{String, ToString};
     use alloc::vec;
     use alloc::vec::Vec;
@@ -285,6 +286,96 @@ mod tests {
             decode_from_slice_exact::<Vec<[u8; 0]>>(&encoded).unwrap(),
             values
         );
+    }
+
+    /// Asserts the exact encoding of `value` and that it decodes back.
+    fn assert_bytes<T>(value: &T, expected: &[u8])
+    where
+        T: CanonicalEncode + CanonicalDecode + PartialEq + core::fmt::Debug,
+    {
+        assert_eq!(encode_to_vec(value).unwrap(), expected);
+        assert_eq!(&decode_from_slice_exact::<T>(expected).unwrap(), value);
+    }
+
+    #[test]
+    fn existing_container_bytes_are_unchanged() {
+        assert_bytes(&vec![1u16, 2, 3], &[3, 0, 0, 0, 1, 0, 2, 0, 3, 0]);
+        assert_bytes(&String::from("abc"), &[3, 0, 0, 0, b'a', b'b', b'c']);
+        assert_bytes(&Some(0x1234u16), &[1, 0x34, 0x12]);
+        assert_bytes(&None::<u16>, &[0]);
+    }
+
+    #[test]
+    fn btree_map_exact_bytes() {
+        assert_bytes(&BTreeMap::<u8, u16>::new(), &[0, 0, 0, 0]);
+        assert_bytes(
+            &BTreeMap::from([(7u8, 0x1234u16)]),
+            &[1, 0, 0, 0, 7, 0x34, 0x12],
+        );
+        // Insertion order does not matter: entries are written in key order.
+        assert_bytes(
+            &BTreeMap::from([(3u8, 30u16), (1, 10), (2, 20)]),
+            &[3, 0, 0, 0, 1, 10, 0, 2, 20, 0, 3, 30, 0],
+        );
+    }
+
+    #[test]
+    fn btree_set_exact_bytes() {
+        assert_bytes(&BTreeSet::<u16>::new(), &[0, 0, 0, 0]);
+        assert_bytes(&BTreeSet::from([0x1234u16]), &[1, 0, 0, 0, 0x34, 0x12]);
+        // `Ord` order, not byte order: 0x0100 encodes as [0, 1] but sorts last.
+        assert_bytes(
+            &BTreeSet::from([0x0100u16, 2, 1]),
+            &[3, 0, 0, 0, 1, 0, 2, 0, 0, 1],
+        );
+    }
+
+    #[test]
+    fn nested_btree_collections_exact_bytes() {
+        assert_bytes(
+            &BTreeMap::from([(2u8, vec![]), (1, vec![5u8, 6])]),
+            &[2, 0, 0, 0, 1, 2, 0, 0, 0, 5, 6, 2, 0, 0, 0, 0],
+        );
+        assert_bytes(
+            &vec![BTreeMap::from([(1u8, 9u8)]), BTreeMap::new()],
+            &[2, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 0, 0, 0],
+        );
+        assert_bytes(
+            &BTreeMap::from([(String::from("a"), BTreeSet::from([2u8, 1]))]),
+            &[1, 0, 0, 0, 1, 0, 0, 0, b'a', 2, 0, 0, 0, 1, 2],
+        );
+    }
+
+    #[test]
+    fn btree_decode_rejects_out_of_order_and_duplicate_keys() {
+        for bytes in [[2, 0, 0, 0, 2, 0, 1, 0], [2, 0, 0, 0, 1, 0, 1, 9]] {
+            let err = decode_from_slice_exact::<BTreeMap<u8, u8>>(&bytes).unwrap_err();
+            assert_eq!(
+                err,
+                CodecError::invalid_value("map keys must be strictly increasing")
+            );
+        }
+        for bytes in [[2, 0, 0, 0, 2, 1], [2, 0, 0, 0, 1, 1]] {
+            let err = decode_from_slice_exact::<BTreeSet<u8>>(&bytes).unwrap_err();
+            assert_eq!(
+                err,
+                CodecError::invalid_value("set items must be strictly increasing")
+            );
+        }
+    }
+
+    #[test]
+    fn btree_decode_rejects_every_truncation() {
+        let map = encode_to_vec(&BTreeMap::from([(1u8, 10u16), (2, 20)])).unwrap();
+        for end in 0..map.len() {
+            let err = decode_from_slice_exact::<BTreeMap<u8, u16>>(&map[..end]).unwrap_err();
+            assert_eq!(err.kind(), CodecErrorKind::UnexpectedEof);
+        }
+        let set = encode_to_vec(&BTreeSet::from([1u16, 2])).unwrap();
+        for end in 0..set.len() {
+            let err = decode_from_slice_exact::<BTreeSet<u16>>(&set[..end]).unwrap_err();
+            assert_eq!(err.kind(), CodecErrorKind::UnexpectedEof);
+        }
     }
 
     #[test]

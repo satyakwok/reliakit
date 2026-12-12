@@ -39,8 +39,8 @@ This crate provides:
 - `CanonicalDecode` for strict decoding,
 - small sink/source traits that work without `std::io`,
 - helpers such as `encode_to_vec` and `decode_from_slice_exact`,
-- canonical implementations for integers, `bool`, strings, vectors, options,
-  results, fixed arrays, and small tuples,
+- canonical implementations for integers, `bool`, strings, vectors, ordered
+  maps and sets, options, results, fixed arrays, and small tuples,
 - optional integrations with `reliakit-primitives`.
 
 ## When To Use
@@ -64,7 +64,7 @@ derive support, pair this crate with [`reliakit-derive`](https://crates.io/crate
 encoding, strict decoding, and deterministic byte output.
 
 `HashMap` and other unordered maps are not supported because their iteration
-order is not canonical. Floats are not supported because NaN payloads, signed
+order is not canonical; use `BTreeMap` or `BTreeSet` instead. Floats are not supported because NaN payloads, signed
 zero, and normalization rules need an explicit design before they can be
 reliably canonical. `usize` and `isize` are not supported because their width is
 platform-dependent.
@@ -73,21 +73,21 @@ platform-dependent.
 
 ```toml
 [dependencies]
-reliakit-codec = "1.0"
+reliakit-codec = "1.1"
 ```
 
 With optional `reliakit-primitives` integrations:
 
 ```toml
 [dependencies]
-reliakit-codec = { version = "1.0", features = ["primitives"] }
+reliakit-codec = { version = "1.1", features = ["primitives"] }
 ```
 
 For `no_std` with allocation:
 
 ```toml
 [dependencies]
-reliakit-codec = { version = "1.0", default-features = false, features = ["alloc"] }
+reliakit-codec = { version = "1.1", default-features = false, features = ["alloc"] }
 ```
 
 ## Core Concepts
@@ -157,6 +157,8 @@ impl CanonicalDecode for Point {
 | `bool` | `0x00` for false, `0x01` for true |
 | `str`, `String` | `u32` little-endian byte length, then UTF-8 bytes |
 | `Vec<T>` | `u32` little-endian item count, then each item |
+| `BTreeMap<K, V>` | `u32` little-endian entry count, then each key and value, keys strictly increasing |
+| `BTreeSet<T>` | `u32` little-endian item count, then each item, strictly increasing |
 | `Option<T>` | `0x00` for `None`, `0x01` then value for `Some` |
 | `Result<T, E>` | `0x00` then value for `Ok`, `0x01` then error for `Err` |
 | `[T; N]` | items in order |
@@ -199,7 +201,7 @@ examples.
 | Flag | Default | Description |
 |---|---:|---|
 | `std` | yes | Enables `std::error::Error` for `CodecError` and enables `alloc` |
-| `alloc` | no | Enables allocation-backed helpers and types such as `String` and `Vec<T>` |
+| `alloc` | no | Enables allocation-backed helpers and types such as `String`, `Vec<T>`, `BTreeMap<K, V>`, and `BTreeSet<T>` |
 | `primitives` | no | Adds optional implementations for supported `reliakit-primitives` types |
 
 The `primitives` feature is optional and is not enabled by default.
@@ -208,8 +210,8 @@ The `primitives` feature is optional and is not enabled by default.
 
 The crate supports `no_std` when default features are disabled.
 
-Use `features = ["alloc"]` when you need `String`, `Vec<T>`, arrays decoded via
-temporary vectors, or `encode_to_vec`.
+Use `features = ["alloc"]` when you need `String`, `Vec<T>`, `BTreeMap<K, V>`,
+`BTreeSet<T>`, arrays decoded via temporary vectors, or `encode_to_vec`.
 
 Without `alloc`, the core traits, byte-slice reader, integer implementations,
 `bool`, `Option`, `Result`, tuple implementations, array encoding, and `[u8; N]`
@@ -224,6 +226,7 @@ Decode is strict by default:
 - invalid bool bytes fail,
 - unknown tags should fail in manual enum implementations,
 - invalid UTF-8 fails,
+- out-of-order or duplicate map keys and set items fail,
 - exact slice decoding rejects trailing bytes,
 - length prefixes are checked before conversion to `usize`.
 

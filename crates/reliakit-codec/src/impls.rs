@@ -129,6 +129,82 @@ impl<T: CanonicalDecode> CanonicalDecode for alloc::vec::Vec<T> {
 }
 
 #[cfg(feature = "alloc")]
+impl<K: CanonicalEncode, V: CanonicalEncode> CanonicalEncode
+    for alloc::collections::BTreeMap<K, V>
+{
+    fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
+        let len = u32::try_from(self.len())
+            .map_err(|_| CodecError::length_overflow("map length exceeds u32::MAX entries"))?;
+        len.encode(writer)?;
+        for (key, value) in self {
+            key.encode(writer)?;
+            value.encode(writer)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<K: CanonicalDecode + Ord, V: CanonicalDecode> CanonicalDecode
+    for alloc::collections::BTreeMap<K, V>
+{
+    fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
+        let len = u32::decode(reader)?;
+        let len = usize::try_from(len)
+            .map_err(|_| CodecError::length_overflow("map length does not fit usize"))?;
+        let mut entries = Self::new();
+        for _ in 0..len {
+            let key = K::decode(reader)?;
+            if let Some((last, _)) = entries.last_key_value() {
+                if key.cmp(last).is_le() {
+                    return Err(CodecError::invalid_value(
+                        "map keys must be strictly increasing",
+                    ));
+                }
+            }
+            let value = V::decode(reader)?;
+            entries.insert(key, value);
+        }
+        Ok(entries)
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<T: CanonicalEncode> CanonicalEncode for alloc::collections::BTreeSet<T> {
+    fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
+        let len = u32::try_from(self.len())
+            .map_err(|_| CodecError::length_overflow("set length exceeds u32::MAX items"))?;
+        len.encode(writer)?;
+        for item in self {
+            item.encode(writer)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<T: CanonicalDecode + Ord> CanonicalDecode for alloc::collections::BTreeSet<T> {
+    fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
+        let len = u32::decode(reader)?;
+        let len = usize::try_from(len)
+            .map_err(|_| CodecError::length_overflow("set length does not fit usize"))?;
+        let mut items = Self::new();
+        for _ in 0..len {
+            let item = T::decode(reader)?;
+            if let Some(last) = items.last() {
+                if item.cmp(last).is_le() {
+                    return Err(CodecError::invalid_value(
+                        "set items must be strictly increasing",
+                    ));
+                }
+            }
+            items.insert(item);
+        }
+        Ok(items)
+    }
+}
+
+#[cfg(feature = "alloc")]
 fn read_len_prefixed_bytes<R: DecodeSource + ?Sized>(
     reader: &mut R,
     context: &'static str,
