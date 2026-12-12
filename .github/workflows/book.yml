@@ -1,0 +1,130 @@
+# Documentation site: an mdBook built from docs/book and served by GitHub Pages
+# at https://reliakit.satyakwok.dev.
+#
+# Pull requests only build the book and check its internal links. The site is
+# deployed only by a push to main, through a Pages deployment from Actions (no
+# gh-pages branch).
+name: Book
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer pull request run replaces an older one. A deployment is never
+# cancelled halfway, so runs on main queue instead.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE_URL: https://reliakit.satyakwok.dev
+  MDBOOK_VERSION: "0.5.4"
+  # SHA-256 of mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz from the official
+  # rust-lang/mdBook release. Update it together with MDBOOK_VERSION.
+  MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
+
+jobs:
+  build:
+    name: Build book
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The official release binary, pinned by version and verified by checksum.
+      # Nothing is compiled and no Cargo manifest or lockfile is touched.
+      - name: Install mdBook
+        run: |
+          archive="mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/$archive"
+          echo "${MDBOOK_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/mdbook"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/mdbook"
+          echo "$RUNNER_TEMP/mdbook" >> "$GITHUB_PATH"
+
+      # mdBook reports a missing include or a bad summary entry as a warning or
+      # an error on stderr, so any such line fails the build.
+      - name: Build book
+        working-directory: docs/book
+        run: |
+          set -o pipefail
+          mdbook --version
+          mdbook build 2>&1 | tee "$RUNNER_TEMP/mdbook.log"
+          if grep -Eq 'WARN|ERROR' "$RUNNER_TEMP/mdbook.log"; then
+            echo "::error::mdbook build reported warnings or errors."
+            exit 1
+          fi
+
+      # The six rules are written out in three places. context7.json is the
+      # source; the other two must repeat every rule word for word.
+      - name: Check the agent rules match context7.json
+        run: |
+          count="$(jq '.rules | length' context7.json)"
+          if [ "$count" -ne 6 ]; then
+            echo "::error::Expected 6 rules in context7.json, found $count."
+            exit 1
+          fi
+          jq -r '.rules[]' context7.json | while IFS= read -r rule; do
+            for file in docs/book/src/ai-agents.md docs/book/src/llms.txt; do
+              if ! grep -qF -- "$rule" "$file"; then
+                echo "::error file=$file::Missing or changed rule: $rule"
+                exit 1
+              fi
+            done
+          done
+
+      # llms-full.txt is llms.txt followed by every page in SUMMARY.md order.
+      # The pages come from mdBook's markdown output, where every include is
+      # already resolved.
+      - name: Assemble llms-full.txt
+        working-directory: docs/book
+        run: |
+          {
+            cat src/llms.txt
+            grep -o '([^)]*\.md)' src/SUMMARY.md | tr -d '()' | while IFS= read -r page; do
+              printf '\n\n---\n\nSource: %s/%s\n\n' "$SITE_URL" "${page%.md}.html"
+              cat "book/markdown/$page"
+            done
+          } > book/html/llms-full.txt
+          wc -c book/html/llms-full.txt
+
+      - name: Check internal links and site files
+        working-directory: docs/book
+        run: |
+          python3 check-links.py book/html "$SITE_URL"
+          test "$(cat book/html/CNAME)" = "${SITE_URL#https://}"
+          test -s book/html/llms.txt
+          test -s book/html/llms-full.txt
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs/book/book/html
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      # Create the Pages deployment.
+      pages: write
+      # Prove to Pages that the artifact comes from this workflow (OIDC).
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
