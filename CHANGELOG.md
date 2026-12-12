@@ -9,7 +9,13 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 ## Unreleased
 
 ### Added
-
+- `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
+  yields events incrementally under `JsonLimits` without building a full `JsonValue`
+  tree. Strings and numbers are validated during scanning and returned as byte ranges
+  for on-demand decoding (`decode_string`, `decode_number`), while object keys are
+  decoded eagerly so duplicate keys are rejected identically to `parse`. Cumulative
+  limits trip during the scan even without decoding. Includes a `stream` example
+  (`cargo run -p reliakit-json --example stream`).
 - `reliakit-collections`: `retain` methods across all bounded collections that 
   atomically pre-validate size constraints to prevent dropping below `MIN`.
 - `reliakit-collections`: `drain` capabilities with strict guardrails: `BoundedVec` 
