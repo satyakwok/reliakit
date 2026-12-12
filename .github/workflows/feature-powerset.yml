@@ -62,7 +62,7 @@ jobs:
           check --locked
 
       # The umbrella `reliakit` re-exports every crate behind its own feature
-      # flag (25 features), so a full powerset is infeasible. Check each feature
+      # flag (26 features), so a full powerset is infeasible. Check each feature
       # on its own, plus the no-features and all-features baselines.
       - name: Check each feature (umbrella crate)
         run: cargo hack --each-feature -p reliakit check --locked

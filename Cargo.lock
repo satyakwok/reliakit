@@ -4,10 +4,11 @@ version = 4
 
 [[package]]
 name = "reliakit"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "reliakit-backoff",
  "reliakit-bulkhead",
+ "reliakit-chunk",
  "reliakit-circuit",
  "reliakit-codec",
  "reliakit-collections",
