@@ -8,31 +8,33 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+## reliakit-codec 1.2.0 - 2026-12-13
+
 ### Added
 
-- `reliakit-codec` 1.2.0: three provided trait methods for bulk encoding and
-  decoding. `CanonicalEncode::encode_slice` encodes a slice of items with no
-  length prefix. `CanonicalDecode::decode_vec` and
-  `CanonicalDecode::decode_array`, behind the `alloc` feature, decode a given
-  number of items. The defaults handle one item at a time, so handwritten and
-  derived implementations compile and behave as before.
-- `reliakit-codec`: `CanonicalEncode` for slices (`[T]`). A slice encodes
-  exactly like a `Vec<T>` of the same items and works without `alloc`.
+- Three provided trait methods for bulk encoding and decoding.
+  `CanonicalEncode::encode_slice` encodes a slice of items with no length
+  prefix. `CanonicalDecode::decode_vec` and `CanonicalDecode::decode_array`,
+  behind the `alloc` feature, decode a given number of items. The defaults
+  handle one item at a time, so handwritten and derived implementations compile
+  and behave as before.
+- `CanonicalEncode` for slices (`[T]`). A slice encodes exactly like a `Vec<T>`
+  of the same items and works without `alloc`.
 
 ### Changed
 
-- `reliakit-codec`: `Vec<u8>`, `[u8]`, `[u8; N]` and `Vec<[u8; N]>` are written
-  with a single `write_all` and read with bulk `read_exact` calls instead of one
-  call per byte. Encoded bytes are unchanged for every type. On the benchmark
-  host a 1 MiB `Vec<u8>` went from about 104 to 23,900 MiB/s to encode and from
-  about 124 to 15,500 MiB/s to decode, and a 1 MiB `Vec<[u8; 32]>` from about
-  104 to 24,700 MiB/s to encode and from about 88 to 2,400 MiB/s to decode.
-- `reliakit-codec`: `SliceReader`, `LimitedReader` and the `Vec<u8>` sink are
-  inlined across crates, which speeds up every type.
-- `reliakit-codec`: decoding a `Vec<T>` now starts from a capacity of at most
-  64 KiB, bounded by the declared count and the unread input, instead of
-  growing from empty. A byte length past the end of a sized source fails before
-  any memory is reserved. `DecodeLimits` are enforced exactly as before.
+- `Vec<u8>`, `[u8]`, `[u8; N]` and `Vec<[u8; N]>` are written with a single
+  `write_all` and read with bulk `read_exact` calls instead of one call per
+  byte. Encoded bytes are unchanged for every type. On the benchmark host a
+  1 MiB `Vec<u8>` went from about 104 to 23,900 MiB/s to encode and from about
+  124 to 15,500 MiB/s to decode, and a 1 MiB `Vec<[u8; 32]>` from about 104 to
+  24,700 MiB/s to encode and from about 88 to 2,400 MiB/s to decode.
+- `SliceReader`, `LimitedReader` and the `Vec<u8>` sink are inlined across
+  crates, which speeds up every type.
+- Decoding a `Vec<T>` now starts from a capacity of at most 64 KiB, bounded by
+  the declared count and the unread input, instead of growing from empty. A
+  byte length past the end of a sized source fails before any memory is
+  reserved. `DecodeLimits` are enforced exactly as before.
 
 ## reliakit 1.2.0 - 2026-12-13
 
