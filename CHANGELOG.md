@@ -8,6 +8,8 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+## reliakit-chunk 0.1.0 - 2026-12-13
+
 ### Added
 
 - `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
