@@ -180,8 +180,8 @@ contract in section 6 pins.
 
 ## 3. Public API
 
-Small, and final once released. Names below are the proposal; section 13 lists
-the ones still open.
+Small, and final once released. Section 13 records the decisions behind the
+names and shapes below.
 
 ### 3.1 `ChunkConfig` and `Normalization`
 
@@ -215,7 +215,7 @@ because the largest legal value is 16 MiB. `Normalization` is a closed set: the
 mask table has no room for a level 4 at the bounds in section 4.
 
 There is no way to change a size after construction; build a new config. There
-is no `Default` for `ChunkConfig` in this proposal (see section 13).
+is no `Default` for `ChunkConfig` (decision 7 in section 13).
 
 ### 3.2 `GearTable`
 
@@ -246,12 +246,71 @@ impl GearTable {
   table is not copied or compared by accident.
 - Erasing the table from memory on drop is **not** promised. `reliakit-secret`
   states that it "does not claim memory zeroization", and without `unsafe`
-  there is no volatile write, so a wipe could be optimized away. See section 13.
+  there is no volatile write, so a wipe could be optimized away (decision 5 in
+  section 13).
 
-### 3.3 One-shot
+### 3.3 Borrowed or owned tables
+
+`Chunks`, `Chunker` and `ReadChunker` need the table for as long as they live.
+If they could only borrow it (`&'t GearTable`), a caller who keeps a custom
+table and a chunker in the same struct would have a self-referential struct,
+which safe Rust cannot express. So the three types are generic over how the
+table is held:
 
 ```rust
-pub fn chunks<'a>(data: &'a [u8], config: &ChunkConfig, table: &'a GearTable) -> Chunks<'a>;
+pub struct Chunker<T> { /* private */ }
+
+impl<T: core::borrow::Borrow<GearTable>> Chunker<T> {
+    pub fn new(config: &ChunkConfig, table: T) -> Self;
+}
+```
+
+`core::borrow::Borrow` already has the blanket impls that matter, so one
+signature accepts all of these with no code in this crate:
+
+| Passed as `table` | Stored in the chunker | Use |
+|---|---|---|
+| `&GearTable` | one pointer | shared or `static` table; `&GearTable::DEFAULT` is `&'static` |
+| `GearTable` | the 2 KiB table inline | chunker that owns its table, no lifetime |
+| `Box<GearTable>`, `Rc<GearTable>`, `Arc<GearTable>` | one pointer | owned or shared on targets with `alloc` |
+
+The crate itself still needs no `alloc` and no `unsafe`: the smart-pointer
+impls come from `alloc`, not from here. A struct that owns both is then plain:
+
+```rust
+struct Session {
+    chunker: Chunker<GearTable>,           // or Chunker<Arc<GearTable>>
+}
+
+let session = Session {
+    chunker: Chunker::new(&config, GearTable::from_array(my_table)),
+};
+```
+
+Alternatives considered:
+
+| Design | Why not |
+|---|---|
+| Borrow only, `Chunker<'t>` | Self-referential structs, as above. Forces `'static` tables or a restructure on the caller. |
+| Always own a copy | Every chunker carries 2 KiB, which hurts on small stacks and makes moves expensive, and each chunker is one more copy of a secret table. |
+| A crate enum `Borrowed(&'t GearTable) / Owned(GearTable)` | Still has the lifetime parameter, is always 2 KiB because of the owned variant, and cannot hold an `Arc`. |
+| Pass the table to every `push` | No lifetime and no generic, but nothing stops a caller passing a different table mid-stream, which silently gives cut points that match no table. Invalid use must not be expressible. |
+| `AsRef<GearTable>` | Works too, but there is no blanket `impl AsRef<T> for T`, so the crate would have to add its own impl for `GearTable`. `Borrow` needs none and is the standard trait for "owned or borrowed, same value". |
+
+The cost of the chosen design is one type parameter in signatures and one
+monomorphized copy of the scan loop per table holder a program uses. `Borrow`'s
+rule that `Eq`, `Ord` and `Hash` agree between the owned and borrowed forms is
+met trivially, since `GearTable` implements none of them.
+
+`Debug` for the three types prints the configuration and position only. It does
+not print the table, whatever `T` is, and it does not print the hash state.
+
+### 3.4 One-shot
+
+```rust
+pub fn chunks<'a, T>(data: &'a [u8], config: &ChunkConfig, table: T) -> Chunks<'a, T>
+where
+    T: core::borrow::Borrow<GearTable>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chunk { /* private */ }
@@ -261,8 +320,8 @@ impl Chunk {
     pub const fn range(&self) -> core::ops::Range<usize>; // offset..offset + len
 }
 
-impl Iterator for Chunks<'_> { type Item = Chunk; }
-impl core::iter::FusedIterator for Chunks<'_> {}
+impl<T: core::borrow::Borrow<GearTable>> Iterator for Chunks<'_, T> { type Item = Chunk; }
+impl<T: core::borrow::Borrow<GearTable>> core::iter::FusedIterator for Chunks<'_, T> {}
 ```
 
 No allocation. `size_hint` is `(1 if any bytes remain, ceil(remaining / min))`,
@@ -280,13 +339,13 @@ L539). This crate does not, for three reasons:
 
 It can be added later without breaking anything; it cannot be removed.
 
-### 3.4 Streaming push
+### 3.5 Streaming push
 
 ```rust
-pub struct Chunker<'t> { /* private */ }
+pub struct Chunker<T> { /* private */ }
 
-impl<'t> Chunker<'t> {
-    pub fn new(config: &ChunkConfig, table: &'t GearTable) -> Self;
+impl<T: core::borrow::Borrow<GearTable>> Chunker<T> {
+    pub fn new(config: &ChunkConfig, table: T) -> Self;
     #[must_use]
     pub fn push(&mut self, input: &[u8]) -> Push;
     #[must_use]
@@ -301,13 +360,14 @@ impl Push {
 }
 ```
 
-State is four values and a table reference: the hash (`u64`), the number of
+State is four values and the table holder `T`: the hash (`u64`), the number of
 bytes in the current chunk (`u32`), the absolute offset where the current chunk
 starts (`u64`), and the pending marker (`bool`). Parity and phase (below `min`,
 strict mask, loose mask) are read off the byte count, so they are not stored
 separately. No allocation, no buffering of input.
 
-`push` reads `input` until it finds one cut or runs out of bytes, and reports:
+`push` reads `input` one byte at a time and returns as soon as the byte it just
+read produces a cut, or when `input` runs out. It reports:
 
 - `consumed()`: how many bytes of `input` were read. At least 1 when `input` is
   not empty. Bytes after that were not looked at; pass them to the next call.
@@ -318,9 +378,53 @@ separately. No allocation, no buffering of input.
 The cut is an absolute offset, not an index into `input`, because of (b) and
 (c): a pending candidate at the last byte of one buffer is confirmed by the
 first byte of the next, so the cut then lies **one byte before the start of the
-buffer being pushed**. In the research run over 18_000 streams the cut was never
-more than 1 byte before the current buffer, and never more than 2 bytes behind
-the consumed position. Those two numbers are part of the contract.
+buffer being pushed**.
+
+**Contract.** Let `s` be the absolute offset of the first byte of `input`, and
+`e` the absolute offset just past the last byte `push` consumed. When `push`
+reports a cut `c`:
+
+```text
+s - 1 <= c <= e        and        e - c is 0, 1 or 2
+```
+
+**Derivation from section 2.2.** Let `p` be the absolute offset of the byte
+`push` is reading. `push` returns right after the byte that produced a cut, so
+`e = p + 1`, and `s <= p` because that byte is in `input`. The rules give
+exactly three places where a cut can be produced:
+
+| Rule | When | Cut `c` | `e - c` | `c - s` |
+|---|---|---|---|---|
+| 4 | the byte at `p` has an odd index and hits | `p` | 1 | `>= 0` |
+| 3 | the byte at `p` confirms a pending candidate at `p - 1` | `p - 1` | 2 | `>= -1` |
+| 5 | the byte at `p` is the `max`-th byte of the chunk | `p + 1` | 0 | `>= 1` |
+
+- Rule 4: the byte that hits is byte 0 of the next chunk, so the cut is at its
+  own offset, `c = p`.
+- Rule 3: the candidate is the byte before the one that confirms it, and the
+  cut is at the candidate, so `c = p - 1`. It equals `s - 1` exactly when the
+  confirming byte is the first byte of `input`, which is the only way a cut can
+  precede the buffer. In the first `push` of a stream `p >= 1` here, so `c >= 0`.
+- Rule 5: the chunk is full once the byte at `p` is counted, so the cut is just
+  past it, `c = p + 1 = e`.
+
+No byte can produce two cuts, so "returns at the first cut" loses nothing:
+
+- After rule 3 fires, the byte at `p` is index 1 of the new chunk. `min >= 64`,
+  so by rule 1 it is not hashed and cannot hit, and `max >= 1024` rules out a
+  forced cut.
+- After rule 4 fires, the byte at `p` is index 0 of the new chunk, same
+  argument.
+- A candidate becomes pending only at an even index `i <= max - 2`, leaving the
+  chunk at most `max - 1` bytes long, so rule 5 never fires on a byte that also
+  set or confirmed a candidate.
+
+All three rows are reachable, so the bounds are tight. The same table shows
+that the bytes consumed past a cut, `e - c`, number 0, 1 or 2, which is the
+"trailing bytes" count in the carry-buffer loop below.
+
+The research run is a check on this argument, not the basis for it: over
+18_000 streams the smallest `c - s` seen was -1 and the largest `e - c` was 2.
 
 `finish` returns `Some(total)` when bytes remain after the last cut (the final
 chunk, which may be shorter than `min`), and `None` when the stream was empty or
@@ -330,6 +434,8 @@ per step 3 in section 2.2.
 Usage. A caller that only needs boundaries tracks one number:
 
 ```rust
+// Borrowed table. An owned one works the same way:
+// Chunker::new(&config, GearTable::with_seed(7))
 let mut chunker = Chunker::new(&config, &GearTable::DEFAULT);
 let mut start = 0u64;
 for buffer in buffers {
@@ -351,9 +457,9 @@ if let Some(end) = chunker.finish() {
 A caller that needs the bytes keeps the unfinished chunk in a carry buffer of
 at most `max` bytes. Append each consumed slice to the carry, and on a cut
 split the carry at `(end - start) as usize`: the front is the finished chunk,
-and whatever is after the split (0, 1 or 2 bytes) stays as the head of the next
-chunk. That one rule covers every case, including the cut that falls one byte
-before the current buffer:
+and whatever is after the split (`e - c`, so 0, 1 or 2 bytes) stays as the head
+of the next chunk. That one rule covers every case, including the cut that
+falls one byte before the current buffer:
 
 ```rust
 let step = chunker.push(rest);
@@ -369,15 +475,15 @@ if let Some(end) = step.cut() {
 
 The README will carry this loop as a tested example.
 
-### 3.5 `std::io::Read` adapter
+### 3.6 `std::io::Read` adapter
 
 Behind the `std` feature:
 
 ```rust
-pub struct ReadChunker<'t, R> { /* private */ }
+pub struct ReadChunker<R, T> { /* private */ }
 
-impl<'t, R: std::io::Read> ReadChunker<'t, R> {
-    pub fn new(reader: R, config: &ChunkConfig, table: &'t GearTable) -> Self;
+impl<R: std::io::Read, T: core::borrow::Borrow<GearTable>> ReadChunker<R, T> {
+    pub fn new(reader: R, config: &ChunkConfig, table: T) -> Self;
     pub fn next_chunk(&mut self) -> std::io::Result<Option<ChunkData<'_>>>;
     pub fn into_inner(self) -> R;
 }
@@ -392,7 +498,7 @@ pending cut at `i` needs byte `i + 1`, and `i + 1 <= max - 1`. `fastcdc`
 allocates the same `max` buffer (L882) plus a `Vec` per chunk. `Interrupted`
 reads are retried; every other error is returned as is.
 
-### 3.6 Edge cases
+### 3.7 Edge cases
 
 | Input | Result |
 |---|---|
@@ -461,7 +567,7 @@ differs:
 | Default features | `core` only by default | every crate with a `std` feature has `default = ["std"]` | `default = ["std"]`; `no_std` with `default-features = false` |
 | Fuzzing | a fuzz target | no `fuzz/` directory; `reliakit-json` uses a dependency-free in-test fuzzer with a hand-written PRNG, and its RFC rules out coverage-guided fuzzing as third-party | in-test deterministic fuzzer, same pattern |
 | Embedded target | `thumbv7em-none-eabihf` | CI checks `thumbv7em-none-eabi`, `riscv32imac-unknown-none-elf`, `aarch64-unknown-none`, `wasm32-unknown-unknown` | the CI list |
-| Error trait | `core::error::Error` | existing crates implement `std::error::Error` behind `std` | `core::error::Error`, unconditionally (allowed at MSRV 1.85; see section 13) |
+| Error trait | `core::error::Error` | existing crates implement `std::error::Error` behind `std` | `core::error::Error`, unconditionally (allowed at MSRV 1.85; decision 4 in section 13) |
 
 ## 6. Stability contract
 
@@ -494,6 +600,8 @@ A chunker is not a cryptographic primitive.
   be `min` bytes or `max` bytes. They cannot go outside those bounds, cause a
   panic, or cause unbounded work: each byte is handled once, in constant time.
 - **Memory.** No promise that table contents are erased on drop (section 3.2).
+  Holding the table by value or by `Arc` (section 3.3) adds copies or owners
+  of it; that is the caller's choice.
 
 ## 8. Comparison with `fastcdc`
 
@@ -508,6 +616,7 @@ Different in this crate:
 
 - `no_std`: `fastcdc` uses `std` (`Cow`, `Vec`, `std::io`),
 - a push-based streaming chunker with no allocation and no internal buffer,
+- chunkers that either borrow or own their gear table,
 - configuration validated through `Result` in all builds, including ordering,
   where `fastcdc` uses `debug_assert!` and does not check ordering,
 - a complete custom gear table,
@@ -547,8 +656,10 @@ them. They cover:
 - every chunk is at most `max`,
 - streaming equals one-shot for arbitrary buffer splits, including one byte per
   `push` and empty pushes,
-- the reported cut is never more than 1 byte before the pushed buffer and never
-  more than 2 bytes behind the consumed position,
+- the contract of section 3.5 holds on every `push`: `s - 1 <= c <= e` and
+  `e - c <= 2`, with each of the three cases reached,
+- borrowed, owned and (in `std` tests) `Arc` table holders give the same cut
+  points,
 - an insert or delete in the middle changes only nearby chunks: chunks that end
   before the edit are unchanged, and the lists resynchronize after it.
 
@@ -559,7 +670,7 @@ ones (all zero, all equal, all ones).
 properties hold.
 
 **Builds.** `--no-default-features` and `--features std`; the four CI `no_std`
-targets; tests on a 32-bit target (section 13).
+targets; tests on `i686-unknown-linux-gnu` (decision 12 in section 13).
 
 **Coverage and mutants.** The repository's 90% target and `cargo mutants` with
 no surviving mutant other than timeouts.
@@ -573,7 +684,7 @@ this crate needs:
 2. Install line.
 3. When to use it and when not to.
 4. Quick start, three examples that compile as doctests: one-shot, streaming
-   (the loop from section 3.4), custom table.
+   (the loop from section 3.5), custom table.
 5. Choosing `min`/`avg`/`max` by use case.
 6. Compatibility with `fastcdc` and how to migrate (same sizes, level and seed
    give the same cut points; what to change in calling code).
@@ -601,45 +712,50 @@ each over the same inputs (random, all zeros, a real mixed corpus) at several
 `avg` sizes and all levels, reports MB/s with the toolchain, target CPU and
 flags, and first asserts that both produce the same cut points.
 
-## 13. Open questions
+## 13. Decisions
 
-1. **Version of `fastcdc` to pin vectors to.** Recommendation: generate from the
+These were the open questions of the first draft. Each is now decided as
+recommended.
+
+1. **Version of `fastcdc` to pin vectors to.** Decided: generate from the
    released `5.0.0` and cross-check against `b025a70`; record both.
-2. **Where the vector generator lives.** It depends on `fastcdc`, so it cannot
-   be a workspace member, and a `Cargo.toml` naming a third-party crate anywhere
-   in the repository may trip the zero-dependency check. Recommendation: keep
-   it out of the repository, and record its source, the `fastcdc` version and
-   the commit in a comment above the vectors.
-3. **Default features.** Recommendation: `default = ["std"]`, matching every
-   other crate, although the brief asked for `core` only by default.
-4. **`core::error::Error` or `std::error::Error` behind `std`.**
-   Recommendation: `core::error::Error`, so `no_std` users get it too. This
-   differs from the existing crates, which predate the choice.
-5. **Erasing custom tables on drop.** `reliakit-secret` does not claim
-   zeroization, and a wipe without `unsafe` cannot be guaranteed.
-   Recommendation: promise nothing in `0.1.0`, document it, and revisit if
-   `reliakit-secret` gains a best-effort wipe.
-6. **Preset names and sizes.** Recommendation: `avg_4k`, `avg_16k`, `avg_64k`
-   with `min = avg / 4` and `max = avg * 4`. They become permanent under the
-   stability contract, so fewer is better.
-7. **`Default` for `ChunkConfig`.** Recommendation: none. A default that can
-   never change is a trap, and naming the size is one call.
-8. **Type of a chunk length.** Recommendation: `usize` for the one-shot `Chunk`
-   (it indexes a slice) and `u64` for stream offsets.
-9. **Validating custom tables.** Recommendation: no validation. Quality cannot
-   be defined simply, and the safety properties hold for any table.
-10. **Exposing the gear hash.** Recommendation: do not, for the reasons in
-    section 3.3. Additive later if someone needs it.
-11. **`finish(self)` or `finish(&mut self)` with a reset.** Recommendation:
-    `finish(self)`; a new `Chunker` is four words and a reference.
-12. **Tests on a 32-bit target.** CI only checks the `no_std` targets, it does
-    not run tests on them. Recommendation: add a test run for
-    `i686-unknown-linux-gnu`, since offsets are `u64` and lengths `usize`.
-13. **Attribution file.** Recommendation: a "Third-party notices" section in the
-    crate README plus the notice in the source file that holds the tables,
-    unless a separate `NOTICE` file is preferred.
-14. **Crate name.** `reliakit-chunk` is free on crates.io (no result for an
-    exact search on 2026-12-13).
+2. **Where the vector generator lives.** Decided: outside the repository. It
+   depends on `fastcdc`, so it cannot be a workspace member, and a `Cargo.toml`
+   naming a third-party crate anywhere in the repository may trip the
+   zero-dependency check. Its source, the `fastcdc` version and the commit are
+   recorded in a comment above the vectors.
+3. **Default features.** Decided: `default = ["std"]`, matching every other
+   crate, although the brief asked for `core` only by default.
+4. **Error trait.** Decided: `core::error::Error`, unconditionally, so `no_std`
+   users get it too. This differs from the existing crates, which implement
+   `std::error::Error` behind `std`.
+5. **Erasing custom tables on drop.** Decided: nothing is promised in `0.1.0`,
+   and the docs say so. `reliakit-secret` does not claim zeroization, and a
+   wipe without `unsafe` cannot be guaranteed. Revisit if `reliakit-secret`
+   gains a best-effort wipe.
+6. **Preset names and sizes.** Decided: `avg_4k`, `avg_16k`, `avg_64k` with
+   `min = avg / 4` and `max = avg * 4`. They are permanent under the stability
+   contract, so there are only three.
+7. **`Default` for `ChunkConfig`.** Decided: none. A default that can never
+   change is a trap, and naming the size is one call.
+8. **Type of a chunk length.** Decided: `usize` for the one-shot `Chunk` (it
+   indexes a slice) and `u64` for stream offsets.
+9. **Validating custom tables.** Decided: no validation. Quality cannot be
+   defined simply, and the safety properties hold for any table.
+10. **Exposing the gear hash.** Decided: not exposed, for the reasons in
+    section 3.4. It can be added later if someone needs it.
+11. **`finish`.** Decided: `finish(self)`. A new `Chunker` is cheap to build.
+12. **Tests on a 32-bit target.** Decided: add a test run for
+    `i686-unknown-linux-gnu`, since offsets are `u64` and lengths `usize`, and
+    CI only checks, not tests, the `no_std` targets.
+13. **Attribution.** Decided: a "Third-party notices" section in the crate
+    README plus the notice in the source file that holds the tables.
+14. **Crate name.** Decided: `reliakit-chunk`. It is free on crates.io (no
+    result for an exact search on 2026-12-13).
+15. **How chunkers hold the table.** Decided: generic over
+    `core::borrow::Borrow<GearTable>` (section 3.3).
+
+There are no open questions left. New ones raised in review go here.
 
 ## Verification done for this RFC
 
