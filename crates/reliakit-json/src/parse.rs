@@ -390,15 +390,11 @@ impl<'a> Parser<'a> {
                         return Err(self.error(JsonErrorKind::LoneSurrogate));
                     }
                     let scalar = 0x10000 + (((hi as u32) - 0xD800) << 10) + ((lo as u32) - 0xDC00);
-                    return Ok(
-                        char::from_u32(scalar).expect("valid scalar from surrogate pair")
-                    );
+                    return Ok(char::from_u32(scalar).expect("valid scalar from surrogate pair"));
                 } else if (0xDC00..=0xDFFF).contains(&hi) {
                     return Err(self.error(JsonErrorKind::LoneSurrogate));
                 } else {
-                    return Ok(
-                        char::from_u32(hi as u32).expect("non-surrogate is a valid scalar")
-                    );
+                    return Ok(char::from_u32(hi as u32).expect("non-surrogate is a valid scalar"));
                 }
             }
             Some(_) => return Err(self.error(JsonErrorKind::InvalidEscape)),
@@ -464,8 +460,8 @@ impl<'a> Parser<'a> {
     /// Decode mode: runs the walk, then materializes the number.
     fn parse_number(&mut self) -> Result<JsonValue, JsonError> {
         let span = self.walk_number()?;
-        let text = core::str::from_utf8(&self.input[span.start..span.end])
-            .expect("validated UTF-8");
+        let text =
+            core::str::from_utf8(&self.input[span.start..span.end]).expect("validated UTF-8");
         Ok(JsonValue::Number(JsonNumber::from_validated(
             text.to_string(),
         )))
