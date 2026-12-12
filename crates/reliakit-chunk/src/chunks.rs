@@ -218,7 +218,9 @@ impl<T: Borrow<GearTable>> Iterator for Chunks<'_, T> {
         if self.rest.is_empty() {
             return None;
         }
-        let len = cut_len(self.rest, &self.params, self.table.borrow().entries());
+        // `cut_len` never returns 0 for a non-empty slice. Taking at least one
+        // byte anyway means the iterator ends by construction.
+        let len = cut_len(self.rest, &self.params, self.table.borrow().entries()).max(1);
         let chunk = Chunk {
             offset: self.offset,
             len,
