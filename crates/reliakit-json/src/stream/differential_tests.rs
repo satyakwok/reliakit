@@ -303,6 +303,7 @@ fn duplicate_keys_are_detected_after_decoding() {
         br#"{"role":"user","role":"admin"}"#,
         // Duplicate nested inside arrays and objects.
         br#"{"obj":{"arr":[{"x":true,"x":false}]}}"#,
+        b"{\"a\":1,\n\"a\":2}",
     ];
     for input in inputs {
         assert_agree(input, JsonLimits::default());
@@ -342,6 +343,12 @@ fn each_limit_trips_identically_at_its_boundary() {
         (d().with_max_depth(2), &b"[[1]]"[..], None),
         (d().with_max_depth(2), &b"[[[1]]]"[..], Some(Depth)),
         (d().with_max_array_items(2), &b"[1,2]"[..], None),
+        (d().with_max_depth(2), &br#"{"a":{"b":1}}"#[..], None),
+        (
+            d().with_max_depth(2),
+            &br#"{"a":{"b":{"c":1}}}"#[..],
+            Some(Depth),
+        ),
         (
             d().with_max_array_items(2),
             &b"[1,2,3]"[..],

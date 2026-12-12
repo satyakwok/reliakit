@@ -565,3 +565,82 @@ fn hex_value(b: u8) -> Option<u16> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walk_string_scan_mode_matches_decode_mode() {
+        let cases: &[&[u8]] = &[
+            br#""""#,
+            br#""hello""#,
+            br#""\n\t\r\b\f\"\\\/""#,
+            br#""\u0061\uD834\uDD1E""#,
+            "\"héllo € 𝄞\"".as_bytes(),
+        ];
+
+        for input in cases {
+            let mut scan = Parser::new(input, JsonLimits::default());
+            scan.walk_string(None, 64, JsonLimitKind::StringBytes)
+                .unwrap();
+
+            let mut decode = Parser::new(input, JsonLimits::default());
+            let s = decode.parse_string(64, JsonLimitKind::StringBytes).unwrap();
+
+            assert_eq!(scan.pos, decode.pos);
+            assert_eq!(scan.decoded_string_bytes, s.len());
+            assert_eq!(scan.decoded_string_bytes, decode.decoded_string_bytes);
+        }
+    }
+
+    #[test]
+    fn walk_string_scan_mode_enforces_errors_and_limits() {
+        let limits = JsonLimits::default()
+            .with_max_string_bytes(3)
+            .with_max_total_decoded_string_bytes(4);
+
+        let mut p = Parser::new(br#""abcd""#, limits);
+        assert_eq!(
+            p.walk_string(None, limits.max_string_bytes(), JsonLimitKind::StringBytes)
+                .unwrap_err()
+                .kind(),
+            &JsonErrorKind::LimitExceeded(JsonLimitKind::StringBytes)
+        );
+
+        let mut p = Parser::new(br#""\u00e9\u00e9""#, limits);
+        assert_eq!(
+            p.walk_string(None, limits.max_string_bytes(), JsonLimitKind::StringBytes)
+                .unwrap_err()
+                .kind(),
+            &JsonErrorKind::LimitExceeded(JsonLimitKind::StringBytes)
+        );
+
+        // Two 3-byte strings exceed total decoded bytes limit (4) on the second scan.
+        let mut p = Parser::new(br#""abc""def""#, limits);
+        p.walk_string(None, limits.max_string_bytes(), JsonLimitKind::StringBytes)
+            .unwrap();
+        assert_eq!(
+            p.walk_string(None, limits.max_string_bytes(), JsonLimitKind::StringBytes)
+                .unwrap_err()
+                .kind(),
+            &JsonErrorKind::LimitExceeded(JsonLimitKind::TotalDecodedStringBytes)
+        );
+    }
+
+    #[test]
+    fn walk_number_returns_exact_span_and_enforces_limits() {
+        let input = b"  -12.5e+3,";
+        let mut p = Parser::new(input, JsonLimits::default());
+        p.skip_ws();
+        let span = p.walk_number().unwrap();
+        assert_eq!(&input[span.start..span.end], b"-12.5e+3");
+
+        let tight = JsonLimits::default().with_max_number_bytes(3);
+        let mut p = Parser::new(b"1234", tight);
+        assert_eq!(
+            p.walk_number().unwrap_err().kind(),
+            &JsonErrorKind::LimitExceeded(JsonLimitKind::NumberBytes)
+        );
+    }
+}

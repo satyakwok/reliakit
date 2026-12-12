@@ -152,6 +152,13 @@ mod tests {
         assert_eq!(kind("\u{0B}1"), JsonErrorKind::UnexpectedByte);
     }
 
+    #[test]
+    fn parse_decodes_surrogate_pair_to_exact_scalar() {
+        assert_eq!(
+            parse_str(r#""\uD834\uDD1E""#).unwrap(),
+            JsonValue::String("\u{1D11E}".into())
+        );
+    }
     // ---- structure --------------------------------------------------------
 
     #[test]
