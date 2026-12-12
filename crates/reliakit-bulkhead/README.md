@@ -29,13 +29,14 @@ The crate has no dependencies, is `#![no_std]`, and forbids unsafe code.
 
 - `Bulkhead`: a small `Copy` value: a fixed `capacity` and the number of
   permits currently held.
-- `try_acquire(n)` / `try_acquire_one()`: reserve permits when room exists and
-  report whether it succeeded; an over-capacity request always fails and no
-  partial acquire ever happens.
-- `release(n)` / `release_one()`: return permits; saturates at zero, so a stray
-  release cannot underflow or panic.
-- `available()` / `in_flight()` / `is_full()` / `is_empty()` / `reset()`:
-  inspect and clear the limiter.
+- `Bulkhead::new(capacity: usize) -> Bulkhead`: construct a limiter (const fn).
+- `try_acquire(permits: usize) -> bool` / `try_acquire_one() -> bool`: reserve
+  permits when room exists and report whether it succeeded; an over-capacity
+  request always fails and no partial acquire ever happens.
+- `release(permits: usize)` / `release_one()`: return permits; saturates at
+  zero, so a stray release cannot underflow or panic.
+- `available() -> usize` / `in_flight() -> usize` / `is_full() -> bool` /
+  `is_empty() -> bool` / `reset()`: inspect and clear the limiter.
 
 ## What This Crate Does Not Do
 
