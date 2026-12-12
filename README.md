@@ -19,6 +19,8 @@ secrets, bounded inputs, deterministic data, and runtime-agnostic resilience.
 [![Last commit](https://img.shields.io/github/last-commit/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/commits/main)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/reliakit)
 
+<!-- ANCHOR: what -->
+
 Reliakit is a workspace of small, focused crates for building reliable Rust
 software: CLIs, services, bots, libraries, and infrastructure tools. The core
 idea is simple: **validate and constrain data at the boundary, then carry the
@@ -36,7 +38,11 @@ other `reliakit-*` crates; a CI check fails the build if any third-party
 dependency appears), `#![forbid(unsafe_code)]`, and usable on its own. You adopt
 **one crate at a time**, not a framework.
 
+<!-- ANCHOR_END: what -->
+
 ## Start here
+
+Read the documentation at [reliakit.satyakwok.dev](https://reliakit.satyakwok.dev).
 
 Have a problem in mind? The [cookbook](docs/cookbook/README.md) maps it to a
 crate and the smallest correct example.
@@ -299,6 +305,8 @@ option that is down or rate-limited is skipped entirely) and `explain()` for why
 a choice won, useful for request routing, picking a backend, or deciding when an
 agent should call an LLM. Same inputs, same decision, every time.
 
+<!-- ANCHOR: install -->
+
 ## Quick start / installation
 
 The quickest way in is the umbrella crate `reliakit`, which re-exports every
@@ -347,6 +355,8 @@ reliakit-decide      = "1.0"
 Each crate is independent; most projects use two or three. The minimum
 supported Rust version is **1.85**.
 
+<!-- ANCHOR_END: install -->
+
 ## Crate overview
 
 | Crate | Purpose | Use when | Status |
@@ -391,6 +401,8 @@ bounds how long you wait.
 - **Feature-gated integrations**: cross-crate links (e.g. codec ↔ primitives,
   JSON ↔ validate) are opt-in features, never default.
 
+<!-- ANCHOR: when -->
+
 ## When to use Reliakit
 
 - Validating config, CLI flags, environment, or request payloads at the boundary.
@@ -412,6 +424,10 @@ else when you need:
 - schema validation, query/database tooling, or an ORM;
 - domain-specific validators beyond Reliakit's intentionally narrow checks
   (its `Email`/`HttpUrl` validation is pragmatic, not a full RFC implementation).
+
+<!-- ANCHOR_END: when -->
+
+<!-- ANCHOR: no_std -->
 
 ## Feature flags & `no_std`
 
@@ -435,6 +451,8 @@ crate; check each crate's README for the exact flags.
 - **`reliakit-derive` is a proc-macro crate.** It runs at compile time on the
   host, so the usual `no_std`/`alloc` discussion does not apply to it; the code
   it generates inherits the `no_std` support of the trait crate.
+
+<!-- ANCHOR_END: no_std -->
 
 ## Minimum Supported Rust Version (MSRV)
 

@@ -28,7 +28,7 @@ for you.
 | Keep a queue or cache from growing without limit | `reliakit-collections` | [Bound a buffer so it cannot grow without limit](bound-a-buffer.md) |
 
 For the remaining crates (`reliakit-core`'s clock abstraction, the `reliakit`
-umbrella), see the root [README](../../README.md) sections "Which resilience
+umbrella), see the root [README](https://github.com/satyakwok/reliakit#readme) sections "Which resilience
 block do I use?" and "Real-world use cases".
 
 ## How to read a recipe
