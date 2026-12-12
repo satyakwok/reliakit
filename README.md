@@ -83,7 +83,7 @@ assert_eq!(result.unwrap(), 42);
 
 ```toml
 [dependencies]
-reliakit-retry = "1"
+reliakit-retry = "1.1"
 ```
 
 ## How it's different
@@ -99,7 +99,7 @@ dependency-free, portable to embedded targets, and deterministic to test.
 - **Validate once, at the boundary.** Construct a typed value where data enters
   your program (config, request, CLI, environment) and never re-check it again.
 - **Make invalid states hard to represent.** A `Port` is always `1..=65535`; a
-  `BoundedStr<3, 32>` always has 3–32 characters. The type signature documents
+  `BoundedStr<3, 32>` always has 3-32 characters. The type signature documents
   and enforces the rule for you.
 - **Stop leaking secrets.** Wrap sensitive values in `Secret<T>` / `SecretString`
   so they render as `[REDACTED]` in `Debug`, `Display`, logs, and error reports.
@@ -325,7 +325,7 @@ depend on just the ones you need:
 reliakit-primitives  = "1.1"
 reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
-reliakit-collections = "1.0"
+reliakit-collections = "1.1"
 reliakit-codec       = "1.0"
 reliakit-json        = "1.0"
 reliakit-csv         = "1.0"

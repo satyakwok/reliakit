@@ -444,7 +444,7 @@ mod tests {
 
         #[test]
         fn drain_empty_range_succeeds() {
-            // Empty range (2..2) drains nothing — no length change, empty result.
+            // Empty range (2..2) drains nothing: no length change, empty result.
             let mut v = BoundedVec::<i32, 2, 10>::new(vec![1, 2, 3, 4]).unwrap();
             let drained = v.drain(2..2).unwrap();
             assert!(drained.is_empty());
@@ -466,7 +466,7 @@ mod tests {
 
         #[test]
         fn drain_full_range_fails_when_min_nonzero() {
-            // drain(..) with MIN > 0 must always fail — would leave the vec empty.
+            // drain(..) with MIN > 0 must always fail, since it would leave the vec empty.
             let mut v = BoundedVec::<i32, 1, 10>::new(vec![1, 2, 3]).unwrap();
             let result = v.drain(..);
             assert!(matches!(

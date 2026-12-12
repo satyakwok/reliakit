@@ -8,6 +8,8 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+## reliakit-collections 1.1.0 - 2026-12-11
+
 ### Added
 - `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
   yields events incrementally under `JsonLimits` without building a full `JsonValue`
@@ -23,6 +25,16 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   expose all-or-nothing draining restricted to `MIN == 0` configurations at compile time.
 - `reliakit-collections`: `CollectionError::InvalidRange` to report malformed index bounds 
   gracefully.
+
+### Fixed
+
+- `BoundedMap`/`BoundedSet` `drain` keeps the collection's allocation, with tests.
+
+## reliakit-derive 1.1.1 - 2026-12-11
+
+### Fixed
+
+- Clippy `question_mark` lint on newer stable Rust.
 
 ## reliakit 1.1.0 - 2026-06-21
 

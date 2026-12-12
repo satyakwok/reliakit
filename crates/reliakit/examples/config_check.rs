@@ -18,7 +18,7 @@ use reliakit::primitives::{BoundedStr, Email, Port};
 use reliakit::secret::{ExposeSecret, SecretString};
 use reliakit::validate::{ValidationError, Violation};
 
-/// A service name is 3–32 characters.
+/// A service name is 3-32 characters.
 type ServiceName = BoundedStr<3, 32>;
 
 /// Raw, untrusted config as it might arrive from environment variables or a file.
