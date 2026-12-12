@@ -14,6 +14,15 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   and `BTreeSet` behind the `alloc` feature. Entries are written in key order
   after a `u32` count, and decoding rejects out-of-order or duplicate keys.
   Existing encodings are unchanged.
+- `reliakit-codec` 1.1.0: `DecodeLimits`, `LimitedReader`,
+  `decode_from_slice_with_limits` and `decode_from_slice_exact_with_limits` for
+  decoding untrusted input. Item counts are checked against a per-collection cap
+  and a total budget, and string byte lengths against a separate cap, before
+  anything is allocated or iterated. Violations report the new
+  `CodecErrorKind::LimitExceeded`. Backed by two new provided methods,
+  `DecodeSource::claim_len` and `DecodeSource::claim_bytes`, that default to
+  accepting every length, so existing sources and the helpers without limits
+  are unchanged.
 
 ## reliakit-collections 1.1.0 - 2026-12-11
 

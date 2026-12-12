@@ -30,6 +30,11 @@
 //! format. They are omitted because their representation or ordering can be
 //! platform-dependent, ambiguous, or outside this crate's first-version scope.
 //!
+//! To decode untrusted input, use `decode_from_slice_with_limits` or
+//! `decode_from_slice_exact_with_limits`: `DecodeLimits` caps the item count of each
+//! collection, the byte length of each string, and the total item count of
+//! one decode, before anything is allocated or iterated.
+//!
 //! The vector length prefix is an item count, not a byte length. Decoding a
 //! vector performs work proportional to that count. For element types that
 //! decode from zero bytes (such as `[u8; 0]`), the declared count is therefore

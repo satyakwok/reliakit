@@ -39,6 +39,7 @@ This crate provides:
 - `CanonicalDecode` for strict decoding,
 - small sink/source traits that work without `std::io`,
 - helpers such as `encode_to_vec` and `decode_from_slice_exact`,
+- `DecodeLimits` and `decode_from_slice_with_limits` for untrusted input,
 - canonical implementations for integers, `bool`, strings, vectors, ordered
   maps and sets, options, results, fixed arrays, and small tuples,
 - optional integrations with `reliakit-primitives`.
@@ -231,8 +232,12 @@ Decode is strict by default:
 - length prefixes are checked before conversion to `usize`.
 
 Allocation-backed decoders allocate according to canonical `u32` length
-prefixes. Applications with tighter memory limits should validate framing before
-calling into allocation-backed decoders.
+prefixes. For untrusted input, decode with `decode_from_slice_with_limits` or
+`decode_from_slice_exact_with_limits`: `DecodeLimits` caps the item count of each
+collection (`max_len`), the byte length of each string (`max_bytes`), and the
+total item count of one decode (`max_total_items`). A prefix over a limit fails
+with `CodecErrorKind::LimitExceeded` before anything is allocated or iterated. The
+helpers without limits behave as before.
 
 ## MSRV
 

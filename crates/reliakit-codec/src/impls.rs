@@ -120,6 +120,7 @@ impl<T: CanonicalDecode> CanonicalDecode for alloc::vec::Vec<T> {
         let len = u32::decode(reader)?;
         let len = usize::try_from(len)
             .map_err(|_| CodecError::length_overflow("vector length does not fit usize"))?;
+        reader.claim_len(len)?;
         let mut items = alloc::vec::Vec::new();
         for _ in 0..len {
             items.push(T::decode(reader)?);
@@ -152,6 +153,7 @@ impl<K: CanonicalDecode + Ord, V: CanonicalDecode> CanonicalDecode
         let len = u32::decode(reader)?;
         let len = usize::try_from(len)
             .map_err(|_| CodecError::length_overflow("map length does not fit usize"))?;
+        reader.claim_len(len)?;
         let mut entries = Self::new();
         for _ in 0..len {
             let key = K::decode(reader)?;
@@ -188,6 +190,7 @@ impl<T: CanonicalDecode + Ord> CanonicalDecode for alloc::collections::BTreeSet<
         let len = u32::decode(reader)?;
         let len = usize::try_from(len)
             .map_err(|_| CodecError::length_overflow("set length does not fit usize"))?;
+        reader.claim_len(len)?;
         let mut items = Self::new();
         for _ in 0..len {
             let item = T::decode(reader)?;
@@ -214,6 +217,7 @@ fn read_len_prefixed_bytes<R: DecodeSource + ?Sized>(
     let len = u32::decode(reader)?;
     let len = usize::try_from(len)
         .map_err(|_| CodecError::length_overflow("byte length does not fit usize"))?;
+    reader.claim_bytes(len)?;
 
     if let Some(remaining) = reader.remaining_len() {
         if len > remaining {
