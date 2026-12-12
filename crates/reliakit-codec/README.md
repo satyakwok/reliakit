@@ -236,7 +236,9 @@ prefixes. For untrusted input, decode with `decode_from_slice_with_limits` or
 `decode_from_slice_exact_with_limits`: `DecodeLimits` caps the item count of each
 collection (`max_len`), the byte length of each string (`max_bytes`), and the
 total item count of one decode (`max_total_items`). A prefix over a limit fails
-with `CodecErrorKind::LimitExceeded` before anything is allocated or iterated. The
+with `CodecErrorKind::LimitExceeded` before anything is allocated or iterated. Start
+from `DecodeLimits::new()`, `conservative()`, or `permissive()` and adjust with
+the `with_*` builders. The
 helpers without limits behave as before.
 
 ## MSRV

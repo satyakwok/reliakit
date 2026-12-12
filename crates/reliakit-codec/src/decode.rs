@@ -96,55 +96,108 @@ impl DecodeSource for SliceReader<'_> {
     }
 }
 
-/// Bounds on what one decode of untrusted input may claim.
+/// Resource limits enforced while decoding untrusted input.
 ///
 /// Enforced by [`LimitedReader`] and the `*_with_limits` helpers. A length
 /// prefix is checked before anything is allocated or iterated, so a hostile
-/// prefix fails fast.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-#[non_exhaustive]
+/// prefix fails fast. Limits bound *logical* decoded data (item counts and
+/// byte lengths), not exact allocator memory.
+///
+/// Pick a profile with [`new`](Self::new), [`conservative`](Self::conservative),
+/// or [`permissive`](Self::permissive), adjust individual limits with the
+/// `with_*` builder methods, and read current values with the matching
+/// accessors.
+///
+/// ```
+/// use reliakit_codec::DecodeLimits;
+///
+/// let limits = DecodeLimits::conservative().with_max_bytes(256);
+/// assert_eq!(limits.max_bytes(), 256);
+/// assert_eq!(limits.max_len(), 4_096);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodeLimits {
-    /// Largest accepted item count for one `Vec`, `BTreeMap`, or `BTreeSet`.
-    pub max_len: usize,
-    /// Largest accepted byte length for one `String` or other length-prefixed
-    /// byte payload. Bytes do not count against
-    /// [`max_total_items`](Self::max_total_items).
-    pub max_bytes: usize,
-    /// Budget for the sum of all item counts in one decode, nested
-    /// collections included.
-    pub max_total_items: usize,
+    max_len: usize,
+    max_bytes: usize,
+    max_total_items: usize,
 }
 
 impl DecodeLimits {
-    /// Default [`max_len`](Self::max_len): 65 536.
-    pub const DEFAULT_MAX_LEN: usize = 1 << 16;
-    /// Default [`max_bytes`](Self::max_bytes): 1 MiB.
-    pub const DEFAULT_MAX_BYTES: usize = 1 << 20;
-    /// Default [`max_total_items`](Self::max_total_items): 1 048 576.
-    pub const DEFAULT_MAX_TOTAL_ITEMS: usize = 1 << 20;
-
-    /// Creates limits with the given per-collection item cap, per-payload
-    /// byte cap, and total item budget.
-    pub const fn new(max_len: usize, max_bytes: usize, max_total_items: usize) -> Self {
+    /// The default limits: moderate values suitable for untrusted input.
+    ///
+    /// `65_536` items per collection, `1 MiB` per string, `1_048_576` total
+    /// items.
+    pub const fn new() -> Self {
         Self {
-            max_len,
-            max_bytes,
-            max_total_items,
+            max_len: 1 << 16,
+            max_bytes: 1 << 20,
+            max_total_items: 1 << 20,
         }
+    }
+
+    /// A tighter profile for small, low-trust payloads (e.g. tokens, webhooks).
+    ///
+    /// `4_096` items per collection, `16 KiB` per string, `16_384` total items.
+    pub const fn conservative() -> Self {
+        Self {
+            max_len: 4_096,
+            max_bytes: 16 << 10,
+            max_total_items: 16_384,
+        }
+    }
+
+    /// A looser profile for larger trusted payloads. Still explicit and finite.
+    ///
+    /// `5_000_000` items per collection, `16 MiB` per string, `10_000_000`
+    /// total items.
+    pub const fn permissive() -> Self {
+        Self {
+            max_len: 5_000_000,
+            max_bytes: 16 << 20,
+            max_total_items: 10_000_000,
+        }
+    }
+
+    /// Maximum number of items in a single `Vec`, `BTreeMap`, or `BTreeSet`.
+    pub const fn max_len(&self) -> usize {
+        self.max_len
+    }
+
+    /// Maximum size of a single `String` or other length-prefixed byte
+    /// payload, in bytes. Bytes do not count against
+    /// [`max_total_items`](Self::max_total_items).
+    pub const fn max_bytes(&self) -> usize {
+        self.max_bytes
+    }
+
+    /// Maximum total number of collection items across one decode, nested
+    /// collections included.
+    pub const fn max_total_items(&self) -> usize {
+        self.max_total_items
+    }
+
+    /// Sets [`max_len`](Self::max_len).
+    pub const fn with_max_len(mut self, value: usize) -> Self {
+        self.max_len = value;
+        self
+    }
+
+    /// Sets [`max_bytes`](Self::max_bytes).
+    pub const fn with_max_bytes(mut self, value: usize) -> Self {
+        self.max_bytes = value;
+        self
+    }
+
+    /// Sets [`max_total_items`](Self::max_total_items).
+    pub const fn with_max_total_items(mut self, value: usize) -> Self {
+        self.max_total_items = value;
+        self
     }
 }
 
 impl Default for DecodeLimits {
-    /// [`DEFAULT_MAX_LEN`](Self::DEFAULT_MAX_LEN) items per collection,
-    /// [`DEFAULT_MAX_BYTES`](Self::DEFAULT_MAX_BYTES) per byte payload, and
-    /// [`DEFAULT_MAX_TOTAL_ITEMS`](Self::DEFAULT_MAX_TOTAL_ITEMS) items in
-    /// total.
     fn default() -> Self {
-        Self::new(
-            Self::DEFAULT_MAX_LEN,
-            Self::DEFAULT_MAX_BYTES,
-            Self::DEFAULT_MAX_TOTAL_ITEMS,
-        )
+        Self::new()
     }
 }
 
@@ -167,9 +220,9 @@ impl<'a> LimitedReader<'a> {
     pub const fn new(input: &'a [u8], limits: DecodeLimits) -> Self {
         Self {
             inner: SliceReader::new(input),
-            max_len: limits.max_len,
-            max_bytes: limits.max_bytes,
-            budget: limits.max_total_items,
+            max_len: limits.max_len(),
+            max_bytes: limits.max_bytes(),
+            budget: limits.max_total_items(),
         }
     }
 

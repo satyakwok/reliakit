@@ -381,20 +381,26 @@ mod tests {
         }
     }
 
+    /// Limits with all three values set through the builders.
+    fn limits(max_len: usize, max_bytes: usize, max_total_items: usize) -> DecodeLimits {
+        DecodeLimits::new()
+            .with_max_len(max_len)
+            .with_max_bytes(max_bytes)
+            .with_max_total_items(max_total_items)
+    }
+
     /// Decodes under an item cap and item budget, with bytes unconstrained.
     fn limited<T: CanonicalDecode>(
         bytes: &[u8],
         max_len: usize,
         max_total_items: usize,
     ) -> Result<T, CodecError> {
-        let limits = DecodeLimits::new(max_len, usize::MAX, max_total_items);
-        decode_from_slice_exact_with_limits(bytes, limits)
+        decode_from_slice_exact_with_limits(bytes, limits(max_len, usize::MAX, max_total_items))
     }
 
     /// Decodes under a byte cap, with items unconstrained.
     fn limited_bytes<T: CanonicalDecode>(bytes: &[u8], max_bytes: usize) -> Result<T, CodecError> {
-        let limits = DecodeLimits::new(usize::MAX, max_bytes, usize::MAX);
-        decode_from_slice_exact_with_limits(bytes, limits)
+        decode_from_slice_exact_with_limits(bytes, limits(usize::MAX, max_bytes, usize::MAX))
     }
 
     const MAX_LEN: CodecError =
@@ -417,18 +423,54 @@ mod tests {
     }
 
     #[test]
-    fn decode_limits_default_and_constructor() {
-        let limits = DecodeLimits::default();
-        assert_eq!(limits.max_len, 65_536);
-        assert_eq!(limits.max_bytes, 1_048_576);
-        assert_eq!(limits.max_total_items, 1_048_576);
-        assert_eq!(DecodeLimits::new(3, 5, 9), {
-            let mut custom = limits;
-            custom.max_len = 3;
-            custom.max_bytes = 5;
-            custom.max_total_items = 9;
-            custom
-        });
+    fn decode_limits_new_matches_default() {
+        let limits = DecodeLimits::new();
+        assert_eq!(limits, DecodeLimits::default());
+        assert_eq!(limits.max_len(), 65_536);
+        assert_eq!(limits.max_bytes(), 1_048_576);
+        assert_eq!(limits.max_total_items(), 1_048_576);
+    }
+
+    #[test]
+    fn decode_limits_getters_return_builder_values() {
+        let built = limits(3, 5, 9);
+        assert_eq!(built.max_len(), 3);
+        assert_eq!(built.max_bytes(), 5);
+        assert_eq!(built.max_total_items(), 9);
+
+        // Each builder changes only its own limit.
+        let base = DecodeLimits::new();
+        assert_eq!(
+            base.with_max_len(3),
+            limits(3, base.max_bytes(), base.max_total_items())
+        );
+        assert_eq!(
+            base.with_max_bytes(5),
+            limits(base.max_len(), 5, base.max_total_items())
+        );
+        assert_eq!(
+            base.with_max_total_items(9),
+            limits(base.max_len(), base.max_bytes(), 9)
+        );
+    }
+
+    #[test]
+    fn decode_limits_profiles_are_ordered() {
+        let tight = DecodeLimits::conservative();
+        let default = DecodeLimits::new();
+        let loose = DecodeLimits::permissive();
+
+        assert_eq!(tight.max_len(), 4_096);
+        assert_eq!(tight.max_bytes(), 16 << 10);
+        assert_eq!(tight.max_total_items(), 16_384);
+        assert_eq!(loose.max_len(), 5_000_000);
+        assert_eq!(loose.max_bytes(), 16 << 20);
+        assert_eq!(loose.max_total_items(), 10_000_000);
+
+        assert!(tight.max_len() < default.max_len() && default.max_len() < loose.max_len());
+        assert!(tight.max_bytes() < default.max_bytes() && default.max_bytes() < loose.max_bytes());
+        assert!(tight.max_total_items() < default.max_total_items());
+        assert!(default.max_total_items() < loose.max_total_items());
     }
 
     #[test]
@@ -466,18 +508,18 @@ mod tests {
         // 50 strings of 4 bytes: 200 bytes in total, but only 50 items.
         let strings: Vec<String> = (0..50).map(|n| alloc::format!("{n:04}")).collect();
         let bytes = encode_to_vec(&strings).unwrap();
-        let mut reader = LimitedReader::new(&bytes, DecodeLimits::new(50, 4, 50));
+        let mut reader = LimitedReader::new(&bytes, limits(50, 4, 50));
         assert_eq!(Vec::<String>::decode(&mut reader).unwrap(), strings);
         assert_eq!(reader.remaining_budget(), 0);
         assert!(reader.is_empty());
 
         // One item short fails on the count; one byte short fails on a string.
-        let short_items = DecodeLimits::new(50, 4, 49);
+        let short_items = limits(50, 4, 49);
         assert_eq!(
             decode_from_slice_exact_with_limits::<Vec<String>>(&bytes, short_items).unwrap_err(),
             BUDGET
         );
-        let short_bytes = DecodeLimits::new(50, 3, 50);
+        let short_bytes = limits(50, 3, 50);
         assert_eq!(
             decode_from_slice_exact_with_limits::<Vec<String>>(&bytes, short_bytes).unwrap_err(),
             MAX_BYTES
@@ -506,7 +548,7 @@ mod tests {
             BUDGET
         );
 
-        let mut reader = LimitedReader::new(&bytes, DecodeLimits::new(3, 0, 10));
+        let mut reader = LimitedReader::new(&bytes, limits(3, 0, 10));
         assert!(!reader.is_empty());
         assert_eq!(reader.remaining(), bytes.len());
         assert_eq!(reader.remaining_len(), Some(bytes.len()));
@@ -520,11 +562,11 @@ mod tests {
         // Four bytes claiming u32::MAX items. The zero-sized element case would
         // otherwise loop four billion times; all of these return at once.
         let hostile = u32::MAX.to_le_bytes();
-        let limits = DecodeLimits::default();
+        let defaults = DecodeLimits::default();
         macro_rules! rejects {
             ($ty:ty, $error:expr) => {
                 assert_eq!(
-                    decode_from_slice_with_limits::<$ty>(&hostile, limits).unwrap_err(),
+                    decode_from_slice_with_limits::<$ty>(&hostile, defaults).unwrap_err(),
                     $error
                 );
             };
@@ -545,31 +587,31 @@ mod tests {
             urgent: true,
         };
         let mut bytes = encode_to_vec(&message).unwrap();
-        let limits = DecodeLimits::default();
+        let defaults = DecodeLimits::default();
         assert_eq!(
-            decode_from_slice_exact_with_limits::<Message>(&bytes, limits).unwrap(),
+            decode_from_slice_exact_with_limits::<Message>(&bytes, defaults).unwrap(),
             message
         );
         bytes.push(0xaa);
         assert_eq!(
-            decode_from_slice_with_limits::<Message>(&bytes, limits).unwrap(),
+            decode_from_slice_with_limits::<Message>(&bytes, defaults).unwrap(),
             (message, 1)
         );
         assert_eq!(
-            decode_from_slice_exact_with_limits::<Message>(&bytes, limits).unwrap_err(),
+            decode_from_slice_exact_with_limits::<Message>(&bytes, defaults).unwrap_err(),
             CodecError::trailing_bytes()
         );
         assert_eq!(
-            decode_from_slice_exact_with_limits::<u32>(&[1, 2], limits).unwrap_err(),
+            decode_from_slice_exact_with_limits::<u32>(&[1, 2], defaults).unwrap_err(),
             CodecError::unexpected_eof()
         );
     }
 
     #[test]
     fn unlimited_helpers_ignore_limits() {
-        // Larger than DecodeLimits::default().max_len; the old helpers and a
+        // Larger than DecodeLimits::default().max_len(); the old helpers and a
         // plain SliceReader still accept it.
-        let big = vec![7u8; DecodeLimits::DEFAULT_MAX_LEN + 1];
+        let big = vec![7u8; DecodeLimits::new().max_len() + 1];
         let bytes = encode_to_vec(&big).unwrap();
         assert_eq!(decode_from_slice_exact::<Vec<u8>>(&bytes).unwrap(), big);
         assert_eq!(decode_from_slice::<Vec<u8>>(&bytes).unwrap(), (big, 0));
