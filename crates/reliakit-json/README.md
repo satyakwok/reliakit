@@ -201,7 +201,7 @@ validating constructor in one step. Failures carry the offending field's path.
 
 ```toml
 reliakit-json = { version = "1.0", features = ["primitives"] }
-reliakit-primitives = "1.0"
+reliakit-primitives = "1.1"
 ```
 
 ```rust
@@ -226,7 +226,7 @@ one `reliakit-validate` error instead of stopping at the first:
 
 ```toml
 reliakit-json = { version = "1.0", features = ["validate"] }
-reliakit-primitives = "1.0"
+reliakit-primitives = "1.1"
 ```
 
 ```rust
