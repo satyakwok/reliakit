@@ -326,7 +326,7 @@ reliakit-primitives  = "1.1"
 reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
 reliakit-collections = "1.1"
-reliakit-codec       = "1.0"
+reliakit-codec       = "1.1"
 reliakit-json        = "1.0"
 reliakit-csv         = "1.0"
 reliakit-backoff     = "1.1"
@@ -352,7 +352,7 @@ supported Rust version is **1.85**.
 | [`reliakit-secret`](https://crates.io/crates/reliakit-secret) | Secret redaction wrappers | A value must not leak through `Debug`/`Display`/logs. | Published (1.0) |
 | [`reliakit-validate`](https://crates.io/crates/reliakit-validate) | Validation trait + error aggregation | You want to collect every field error at once. | Published (1.0) |
 | [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Bounded collection types | A collection must stay within a fixed size range. | Published (1.0) |
-| [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Canonical binary encoding/decoding | You need deterministic bytes (cache keys, fixtures, framing). | Published (1.0) |
+| [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Canonical binary encoding/decoding | You need deterministic bytes (cache keys, fixtures, framing). | Published (1.1) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | Strict, deterministic JSON + typed encode/decode | You parse untrusted JSON or need predictable output. | Published (1.0) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | Strict, deterministic CSV + typed encode/decode | You parse untrusted CSV or need reproducible output. | Published (1.0) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Retry backoff delays + jitter | You retry an operation and want explicit spacing. | Published (1.1) |

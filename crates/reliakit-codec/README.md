@@ -247,11 +247,10 @@ The minimum supported Rust version is Rust 1.85.
 
 ## Status
 
-This is the initial `0.1.0` release. It focuses on clear traits, documented
-format rules, primitive implementations, examples, tests, and optional
-integration with `reliakit-primitives`.
+Stable since `1.0`. The wire format is fixed: existing encodings do not change
+without a major version bump, and new types are added without changing the bytes
+of existing ones.
 
-Future features may add more integrations, such as a separate
-`reliakit-collections` feature for collection-specific types. Derive macros,
-schema negotiation, floats, pointer-sized integers, and unordered maps are
-intentionally out of scope for this version.
+Schema negotiation, floats, pointer-sized integers, and unordered maps are
+intentionally out of scope. Derive macros live in the separate
+[`reliakit-derive`](https://crates.io/crates/reliakit-derive) crate.
