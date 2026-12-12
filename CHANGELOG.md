@@ -8,6 +8,16 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+### Added
+
+- `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
+  yields events incrementally under `JsonLimits` without building a full `JsonValue`
+  tree. Strings and numbers are validated during scanning and returned as opaque
+  `StringToken` / `NumberToken` values for infallible on-demand decoding, while
+  object keys are decoded eagerly so duplicate keys are rejected identically to
+  `parse`. Cumulative limits trip during the scan even without decoding. Includes
+  a `stream` example (`cargo run -p reliakit-json --example stream`).
+
 ## reliakit-codec 1.1.0 - 2026-12-12
 
 ### Added
@@ -29,20 +39,13 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 ## reliakit-collections 1.1.0 - 2026-12-11
 
 ### Added
-- `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
-  yields events incrementally under `JsonLimits` without building a full `JsonValue`
-  tree. Strings and numbers are validated during scanning and returned as byte ranges
-  for on-demand decoding (`decode_string`, `decode_number`), while object keys are
-  decoded eagerly so duplicate keys are rejected identically to `parse`. Cumulative
-  limits trip during the scan even without decoding. Includes a `stream` example
-  (`cargo run -p reliakit-json --example stream`).
-- `reliakit-collections`: `retain` methods across all bounded collections that 
-  atomically pre-validate size constraints to prevent dropping below `MIN`.
-- `reliakit-collections`: `drain` capabilities with strict guardrails: `BoundedVec` 
-  gains panic-free, overflow-safe range validation, while `BoundedSet`/`BoundedMap` 
-  expose all-or-nothing draining restricted to `MIN == 0` configurations at compile time.
-- `reliakit-collections`: `CollectionError::InvalidRange` to report malformed index bounds 
-  gracefully.
+
+- `retain` methods across all bounded collections that atomically pre-validate
+  size constraints to prevent dropping below `MIN`.
+- `drain` capabilities with strict guardrails: `BoundedVec` gains panic-free,
+  overflow-safe range validation, while `BoundedSet`/`BoundedMap` expose
+  all-or-nothing draining restricted to `MIN == 0` configurations at compile time.
+- `CollectionError::InvalidRange` to report malformed index bounds gracefully.
 
 ### Fixed
 

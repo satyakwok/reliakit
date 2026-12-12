@@ -104,8 +104,9 @@ automatically; there is no implicitly unlimited entry point.
 | `to_compact_string` / `to_compact_vec` | Deterministic compact serialization. |
 | `JsonEncode` / `JsonDecode` | Map your own types to and from JSON. |
 | `to_json_string` / `to_json_vec` / `from_json_str` | One-call typed encode/decode. |
-| `Streamer` | Pull-based streaming parser (`new`, `next`, `decode_string`, `decode_number`) matching `parse` validation and limits. |
-| `JsonEvent` | Streamed event: container bounds, decoded `Key`, string/number byte ranges, literals, and `Eof`. |
+| `Streamer` | Pull-based streaming parser (`new`, `next_event`, `decode_string`, `decode_number`) matching `parse` validation and limits. |
+| `JsonEvent` | Streamed event: container bounds, decoded `Key`, opaque string/number tokens, literals, and `Eof`. |
+| `StringToken` / `NumberToken` | Opaque validated string/number tokens; `span()` exposes the byte range in the input. |
 
 ## Streaming
 
@@ -113,9 +114,11 @@ For workloads that inspect or filter untrusted JSON without building a full
 `JsonValue` tree, `Streamer` yields [`JsonEvent`] values incrementally under
 the same validation rules and `JsonLimits` as `parse`.
 
-Strings and numbers are validated during `Streamer::next` and returned as
-`Range<usize>` byte spans so nothing is allocated unless you call
-`decode_string` or `decode_number`. Object keys are decoded eagerly so
+Strings and numbers are validated during `Streamer::next_event` and returned as
+opaque `StringToken` / `NumberToken` values holding the validated input slices.
+Their `span()` methods expose byte ranges without allowing callers to forge
+tokens, and nothing is allocated unless you call `decode_string` or
+`decode_number`. Object keys are decoded eagerly so
 duplicate keys are rejected identically to `parse`; memory is therefore bounded
 by `JsonLimits` rather than constant. Cumulative limits (such as total nodes
 and total decoded string bytes) still trip during the scan even if spans are
@@ -129,17 +132,17 @@ let mut streamer = Streamer::new(input, JsonLimits::conservative()).unwrap();
 let mut key = None;
 
 loop {
-    match streamer.next().unwrap() {
+    match streamer.next_event().unwrap() {
         JsonEvent::Key(k) => key = Some(k),
-        JsonEvent::String(span) => {
+        JsonEvent::String(token) => {
             if key.as_deref() == Some("service") {
-                assert_eq!(streamer.decode_string(span).unwrap(), "api");
+                assert_eq!(streamer.decode_string(token), "api");
             }
             key = None;
         }
-        JsonEvent::Number(span) => {
+        JsonEvent::Number(token) => {
             if key.as_deref() == Some("port") {
-                assert_eq!(streamer.decode_number(span).to_u64().unwrap(), 8080);
+                assert_eq!(streamer.decode_number(token).to_u64().unwrap(), 8080);
             }
             key = None;
         }
