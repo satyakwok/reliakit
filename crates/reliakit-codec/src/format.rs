@@ -6,7 +6,7 @@
 //! - integers are fixed-width little-endian,
 //! - `bool` is exactly `0x00` or `0x01`,
 //! - strings are UTF-8 bytes prefixed by a `u32` little-endian byte length,
-//! - vectors are prefixed by a `u32` little-endian item count,
+//! - vectors and slices are prefixed by a `u32` little-endian item count,
 //! - `BTreeMap<K, V>` is prefixed by a `u32` little-endian entry count, followed
 //!   by each key and its value, in ascending `Ord` order of the keys,
 //! - `BTreeSet<T>` is prefixed by a `u32` little-endian item count, followed by
@@ -41,6 +41,13 @@
 //! not bounded by the remaining input length; only decode lengths you are
 //! willing to iterate over from untrusted sources, or frame such inputs before
 //! decoding.
+//!
+//! Byte containers (`Vec<u8>`, `[u8]`, `[u8; N]`, `Vec<[u8; N]>`) are written
+//! and read in bulk instead of one byte at a time. This is an implementation
+//! detail of `CanonicalEncode::encode_slice`, `CanonicalDecode::decode_vec`,
+//! and `CanonicalDecode::decode_array`: the bytes on the wire are the same as
+//! for the item-by-item path, and a declared count never reserves memory past
+//! the unread input.
 //!
 //! Generic fixed-array decoding (`[T; N]`) requires the `alloc` feature in this
 //! version because the crate forbids unsafe code and Rust 1.85 does not provide

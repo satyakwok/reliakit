@@ -34,6 +34,13 @@ impl CanonicalEncode for u8 {
     fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
         writer.write_all(&[*self])
     }
+
+    fn encode_slice<W: EncodeSink + ?Sized>(
+        items: &[Self],
+        writer: &mut W,
+    ) -> Result<(), CodecError> {
+        writer.write_all(items)
+    }
 }
 
 impl CanonicalDecode for u8 {
@@ -41,6 +48,23 @@ impl CanonicalDecode for u8 {
         let mut byte = [0u8; 1];
         reader.read_exact(&mut byte)?;
         Ok(byte[0])
+    }
+
+    #[cfg(feature = "alloc")]
+    fn decode_vec<R: DecodeSource + ?Sized>(
+        reader: &mut R,
+        len: usize,
+    ) -> Result<alloc::vec::Vec<Self>, CodecError> {
+        read_bytes(reader, len, "byte length exceeds available memory")
+    }
+
+    #[cfg(feature = "alloc")]
+    fn decode_array<R: DecodeSource + ?Sized, const N: usize>(
+        reader: &mut R,
+    ) -> Result<[Self; N], CodecError> {
+        let mut bytes = [0u8; N];
+        reader.read_exact(&mut bytes)?;
+        Ok(bytes)
     }
 }
 
@@ -95,9 +119,20 @@ impl CanonicalEncode for alloc::string::String {
 #[cfg(feature = "alloc")]
 impl CanonicalDecode for alloc::string::String {
     fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
-        let bytes = read_len_prefixed_bytes(reader, "string")?;
+        let len = u32::decode(reader)?;
+        let len = usize::try_from(len)
+            .map_err(|_| CodecError::length_overflow("byte length does not fit usize"))?;
+        reader.claim_bytes(len)?;
+        let bytes = read_bytes(reader, len, "string length exceeds available memory")?;
         Self::from_utf8(bytes)
             .map_err(|_| CodecError::invalid_value("invalid UTF-8 string payload"))
+    }
+}
+
+impl<T: CanonicalEncode> CanonicalEncode for [T] {
+    fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
+        write_len(writer, self.len(), "slice length exceeds u32::MAX items")?;
+        T::encode_slice(self, writer)
     }
 }
 
@@ -105,10 +140,7 @@ impl CanonicalDecode for alloc::string::String {
 impl<T: CanonicalEncode> CanonicalEncode for alloc::vec::Vec<T> {
     fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
         write_len(writer, self.len(), "vector length exceeds u32::MAX items")?;
-        for item in self {
-            item.encode(writer)?;
-        }
-        Ok(())
+        T::encode_slice(self, writer)
     }
 }
 
@@ -116,11 +148,7 @@ impl<T: CanonicalEncode> CanonicalEncode for alloc::vec::Vec<T> {
 impl<T: CanonicalDecode> CanonicalDecode for alloc::vec::Vec<T> {
     fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
         let len = read_len(reader, "vector length does not fit usize")?;
-        let mut items = alloc::vec::Vec::new();
-        for _ in 0..len {
-            items.push(T::decode(reader)?);
-        }
-        Ok(items)
+        T::decode_vec(reader, len)
     }
 }
 
@@ -192,9 +220,9 @@ impl<T: CanonicalDecode + Ord> CanonicalDecode for alloc::collections::BTreeSet<
     }
 }
 
-/// Writes the `u32` little-endian item count shared by `Vec`, `BTreeMap`, and
-/// `BTreeSet`. `overflow` is the message for a count over `u32::MAX`.
-#[cfg(feature = "alloc")]
+/// Writes the `u32` little-endian item count shared by slices, `Vec`,
+/// `BTreeMap`, and `BTreeSet`. `overflow` is the message for a count over
+/// `u32::MAX`.
 fn write_len<W: EncodeSink + ?Sized>(
     writer: &mut W,
     len: usize,
@@ -218,43 +246,52 @@ fn read_len<R: DecodeSource + ?Sized>(
     Ok(len)
 }
 
+/// Reads exactly `len` raw bytes into a new vector. The caller has already
+/// claimed `len` from the source. `out_of_memory` is the message for a failed
+/// reservation.
+///
+/// Memory follows the input, never the declared length alone. A source that
+/// knows its unread length is checked first, so a length past the end fails
+/// before anything is reserved, and the bytes are read in one call. A streaming
+/// source is read in chunks of at most [`READ_CHUNK`] bytes, so the vector
+/// grows only as bytes actually arrive.
 #[cfg(feature = "alloc")]
-fn read_len_prefixed_bytes<R: DecodeSource + ?Sized>(
+fn read_bytes<R: DecodeSource + ?Sized>(
     reader: &mut R,
-    context: &'static str,
+    len: usize,
+    out_of_memory: &'static str,
 ) -> Result<alloc::vec::Vec<u8>, CodecError> {
-    const CHUNK_SIZE: usize = 8 * 1024;
+    let step = match reader.remaining_len() {
+        Some(remaining) if len > remaining => return Err(CodecError::unexpected_eof()),
+        // Never more than the source holds, so one read cannot reserve past
+        // the input even if the check above were wrong.
+        Some(remaining) => remaining.max(1),
+        None => READ_CHUNK,
+    };
 
-    let len = u32::decode(reader)?;
-    let len = usize::try_from(len)
-        .map_err(|_| CodecError::length_overflow("byte length does not fit usize"))?;
-    reader.claim_bytes(len)?;
-
-    if let Some(remaining) = reader.remaining_len() {
-        if len > remaining {
-            return Err(CodecError::unexpected_eof());
-        }
-    }
+    // `len / step` full reads and one shorter tail: a single read of `len`
+    // bytes for a sized source. The iterator is finite, so the loop ends on
+    // its own whatever a single read does.
+    let reads = core::iter::repeat_n(step, len / step)
+        .chain(core::iter::once(len % step))
+        .filter(|size| *size != 0);
 
     let mut bytes = alloc::vec::Vec::new();
-    let mut remaining = len;
-    while remaining != 0 {
-        let chunk_len = remaining.min(CHUNK_SIZE);
-        bytes.try_reserve_exact(chunk_len).map_err(|_| {
-            CodecError::length_overflow(match context {
-                "string" => "string length exceeds available memory",
-                _ => "byte length exceeds available memory",
-            })
-        })?;
-
+    for size in reads {
         let start = bytes.len();
-        bytes.resize(start + chunk_len, 0);
+        bytes
+            .try_reserve(size)
+            .map_err(|_| CodecError::length_overflow(out_of_memory))?;
+        bytes.resize(start + size, 0);
         reader.read_exact(&mut bytes[start..])?;
-        remaining -= chunk_len;
     }
-
     Ok(bytes)
 }
+
+/// Largest single read, in bytes, from a source that does not know its unread
+/// length.
+#[cfg(feature = "alloc")]
+const READ_CHUNK: usize = 8 * 1024;
 
 impl<T: CanonicalEncode> CanonicalEncode for Option<T> {
     fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
@@ -309,24 +346,21 @@ impl<T: CanonicalDecode, E: CanonicalDecode> CanonicalDecode for Result<T, E> {
 
 impl<T: CanonicalEncode, const N: usize> CanonicalEncode for [T; N] {
     fn encode<W: EncodeSink + ?Sized>(&self, writer: &mut W) -> Result<(), CodecError> {
-        for item in self {
-            item.encode(writer)?;
-        }
-        Ok(())
+        T::encode_slice(self, writer)
+    }
+
+    fn encode_slice<W: EncodeSink + ?Sized>(
+        items: &[Self],
+        writer: &mut W,
+    ) -> Result<(), CodecError> {
+        T::encode_slice(items.as_flattened(), writer)
     }
 }
 
 #[cfg(feature = "alloc")]
 impl<T: CanonicalDecode, const N: usize> CanonicalDecode for [T; N] {
     fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
-        let mut items = alloc::vec::Vec::with_capacity(N);
-        for _ in 0..N {
-            items.push(T::decode(reader)?);
-        }
-        match items.try_into() {
-            Ok(array) => Ok(array),
-            Err(_) => Err(CodecError::invalid_value("decoded array length mismatch")),
-        }
+        T::decode_array(reader)
     }
 }
 
@@ -401,5 +435,109 @@ mod tests {
             read_len(&mut crate::SliceReader::new(&[1, 0]), "too long").unwrap_err(),
             CodecError::unexpected_eof()
         );
+    }
+
+    /// Source that records the size of every read. `known` controls whether it
+    /// reports its unread length.
+    struct Recorder<'a> {
+        input: &'a [u8],
+        known: bool,
+        reads: Vec<usize>,
+    }
+
+    impl<'a> Recorder<'a> {
+        fn new(input: &'a [u8], known: bool) -> Self {
+            Self {
+                input,
+                known,
+                reads: Vec::new(),
+            }
+        }
+    }
+
+    impl DecodeSource for Recorder<'_> {
+        fn read_exact(&mut self, out: &mut [u8]) -> Result<(), CodecError> {
+            self.reads.push(out.len());
+            let (head, rest) = self
+                .input
+                .split_at_checked(out.len())
+                .ok_or_else(CodecError::unexpected_eof)?;
+            out.copy_from_slice(head);
+            self.input = rest;
+            Ok(())
+        }
+
+        fn remaining_len(&self) -> Option<usize> {
+            self.known.then_some(self.input.len())
+        }
+    }
+
+    fn pattern(len: usize) -> Vec<u8> {
+        (0..len).map(|i| i.to_le_bytes()[0]).collect()
+    }
+
+    #[test]
+    fn read_bytes_reads_a_sized_source_in_one_call() {
+        let input = pattern(3 * READ_CHUNK + 5);
+        for len in [1, READ_CHUNK - 1, READ_CHUNK, READ_CHUNK + 1, input.len()] {
+            let mut reader = Recorder::new(&input, true);
+            assert_eq!(read_bytes(&mut reader, len, "oom").unwrap(), input[..len]);
+            assert_eq!(reader.reads, [len]);
+            assert_eq!(reader.input.len(), input.len() - len);
+        }
+    }
+
+    #[test]
+    fn read_bytes_reads_a_streaming_source_in_chunks() {
+        let input = pattern(3 * READ_CHUNK + 5);
+        let cases: [(usize, &[usize]); 6] = [
+            (1, &[1]),
+            (READ_CHUNK - 1, &[READ_CHUNK - 1]),
+            (READ_CHUNK, &[READ_CHUNK]),
+            (READ_CHUNK + 1, &[READ_CHUNK, 1]),
+            (2 * READ_CHUNK, &[READ_CHUNK, READ_CHUNK]),
+            (3 * READ_CHUNK + 5, &[READ_CHUNK, READ_CHUNK, READ_CHUNK, 5]),
+        ];
+        for (len, reads) in cases {
+            let mut reader = Recorder::new(&input, false);
+            assert_eq!(read_bytes(&mut reader, len, "oom").unwrap(), input[..len]);
+            assert_eq!(reader.reads, reads);
+        }
+    }
+
+    #[test]
+    fn read_bytes_of_zero_length_reads_nothing() {
+        for known in [true, false] {
+            let mut reader = Recorder::new(&[1, 2, 3], known);
+            assert_eq!(read_bytes(&mut reader, 0, "oom").unwrap(), []);
+            assert!(reader.reads.is_empty());
+        }
+    }
+
+    #[test]
+    fn read_bytes_rejects_a_length_past_a_sized_source_without_reading() {
+        let input = pattern(10);
+        let mut reader = Recorder::new(&input, true);
+        assert_eq!(
+            read_bytes(&mut reader, 11, "oom").unwrap_err(),
+            CodecError::unexpected_eof()
+        );
+        assert!(reader.reads.is_empty());
+        // The bound itself is accepted.
+        assert_eq!(read_bytes(&mut reader, 10, "oom").unwrap(), input);
+    }
+
+    #[test]
+    fn read_bytes_follows_a_streaming_source_not_the_declared_length() {
+        // The source holds one chunk and a half but the caller asks for a
+        // megabyte. Only the reads that the input can back are attempted: one
+        // full chunk, then the chunk that hits the end.
+        let input = pattern(READ_CHUNK + 100);
+        let mut reader = Recorder::new(&input, false);
+        assert_eq!(
+            read_bytes(&mut reader, 1 << 20, "oom").unwrap_err(),
+            CodecError::unexpected_eof()
+        );
+        assert_eq!(reader.reads, [READ_CHUNK, READ_CHUNK]);
     }
 }
