@@ -50,6 +50,66 @@ pub trait DecodeSource {
 pub trait CanonicalDecode: Sized {
     /// Decodes `Self` from `reader` using the crate's canonical binary format.
     fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError>;
+
+    /// Decodes exactly `len` consecutive items, with no length prefix.
+    ///
+    /// The built-in `Vec<T>` decoder calls this after it has read its `u32`
+    /// item count and announced it with [`DecodeSource::claim_len`]. The
+    /// default decodes one item at a time, so existing implementations keep
+    /// working unchanged. `u8` overrides it to fill the vector with bulk
+    /// [`DecodeSource::read_exact`] calls.
+    ///
+    /// `len` may come from untrusted input. An implementation must not reserve
+    /// memory for `len` items up front: the default starts from a small
+    /// capacity bounded by a fixed byte budget and by the unread input, then
+    /// grows only as items are actually decoded. An override must accept
+    /// exactly the bytes that decoding each item in order would accept.
+    #[cfg(feature = "alloc")]
+    fn decode_vec<R: DecodeSource + ?Sized>(
+        reader: &mut R,
+        len: usize,
+    ) -> Result<alloc::vec::Vec<Self>, CodecError> {
+        let capacity = initial_capacity(len, core::mem::size_of::<Self>(), reader.remaining_len());
+        let mut items = alloc::vec::Vec::with_capacity(capacity);
+        for _ in 0..len {
+            items.push(Self::decode(reader)?);
+        }
+        Ok(items)
+    }
+
+    /// Decodes exactly `N` consecutive items into an array.
+    ///
+    /// The built-in `[T; N]` decoder calls this. The default collects the
+    /// items through [`decode_vec`](Self::decode_vec). `u8` overrides it to
+    /// fill the array with a single [`DecodeSource::read_exact`] and no heap
+    /// allocation.
+    #[cfg(feature = "alloc")]
+    fn decode_array<R: DecodeSource + ?Sized, const N: usize>(
+        reader: &mut R,
+    ) -> Result<[Self; N], CodecError> {
+        match Self::decode_vec(reader, N)?.try_into() {
+            Ok(array) => Ok(array),
+            Err(_) => Err(CodecError::invalid_value("decoded array length mismatch")),
+        }
+    }
+}
+
+/// Memory, in bytes, that a `Vec<T>` decoder may reserve before it has decoded
+/// a single item.
+#[cfg(feature = "alloc")]
+const INITIAL_CAPACITY_BYTES: usize = 64 * 1024;
+
+/// Returns how many items a `Vec<T>` decoder may reserve up front for a
+/// declared count of `len` items of `item_size` bytes each in memory.
+///
+/// The result never exceeds `len`, never exceeds the unread input length when
+/// the source knows it, and never asks for more than
+/// [`INITIAL_CAPACITY_BYTES`] of memory. A hostile count therefore costs at
+/// most that fixed budget before the input runs out.
+#[cfg(feature = "alloc")]
+fn initial_capacity(len: usize, item_size: usize, remaining: Option<usize>) -> usize {
+    let budget = INITIAL_CAPACITY_BYTES / item_size.max(1);
+    len.min(budget).min(remaining.unwrap_or(budget))
 }
 
 /// Decode source backed by an immutable byte slice.
@@ -77,6 +137,7 @@ impl<'a> SliceReader<'a> {
 }
 
 impl DecodeSource for SliceReader<'_> {
+    #[inline]
     fn read_exact(&mut self, out: &mut [u8]) -> Result<(), CodecError> {
         let end = self
             .offset
@@ -243,6 +304,7 @@ impl<'a> LimitedReader<'a> {
 }
 
 impl DecodeSource for LimitedReader<'_> {
+    #[inline]
     fn read_exact(&mut self, out: &mut [u8]) -> Result<(), CodecError> {
         self.inner.read_exact(out)
     }
@@ -270,5 +332,28 @@ impl DecodeSource for LimitedReader<'_> {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "alloc"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initial_capacity_is_bounded_by_count_budget_and_input() {
+        // Small counts are reserved exactly.
+        assert_eq!(initial_capacity(3, 8, None), 3);
+        assert_eq!(initial_capacity(3, 8, Some(100)), 3);
+        // A huge count is cut down to the fixed byte budget.
+        assert_eq!(initial_capacity(usize::MAX, 8, None), 8 * 1024);
+        assert_eq!(initial_capacity(usize::MAX, 1, None), 64 * 1024);
+        assert_eq!(initial_capacity(usize::MAX, 64 * 1024, None), 1);
+        assert_eq!(initial_capacity(usize::MAX, 64 * 1024 + 1, None), 0);
+        // Zero-sized items count as one byte so the budget stays finite.
+        assert_eq!(initial_capacity(usize::MAX, 0, None), 64 * 1024);
+        // The unread input bounds the reservation too.
+        assert_eq!(initial_capacity(usize::MAX, 8, Some(5)), 5);
+        assert_eq!(initial_capacity(usize::MAX, 8, Some(0)), 0);
+        assert_eq!(initial_capacity(usize::MAX, 8, Some(usize::MAX)), 8 * 1024);
     }
 }
