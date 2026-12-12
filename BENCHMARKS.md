@@ -21,6 +21,12 @@ reports nanoseconds per operation and throughput over the working set.
 | `json::parse` | Parse a ~11 KB JSON document (200 records) into a `JsonValue` |
 | `codec::encode_to_vec` | Encode 500 `(u64, String)` records to canonical bytes |
 | `codec::decode_from_slice` | Decode those canonical bytes back into the records |
+| `codec::encode Vec<u8> 1MiB` | Encode a 1 MiB byte vector |
+| `codec::decode Vec<u8> 1MiB` | Decode it back |
+| `codec::encode Vec<[u8;32]> 1MiB` | Encode 32,768 arrays of 32 bytes (hashes, keys) |
+| `codec::decode Vec<[u8;32]> 1MiB` | Decode them back |
+| `codec::encode String 1MiB` | Encode a 1 MiB string, the reference for one bulk copy |
+| `codec::decode String 1MiB` | Decode it back, UTF-8 validation included |
 
 ## Indicative numbers
 
@@ -29,10 +35,20 @@ are a sanity check, **not** a competitive claim. Run the harness yourself for
 numbers that reflect your hardware.
 
 ```
-json::parse                     333837.1 ns/op        33.7 MiB/s
-codec::encode_to_vec             15032.1 ns/op       722.9 MiB/s
-codec::decode_from_slice         46750.6 ns/op       232.4 MiB/s
+json::parse                         372050.1 ns/op        30.2 MiB/s
+codec::encode_to_vec                  3604.9 ns/op      3014.2 MiB/s
+codec::decode_from_slice             61857.1 ns/op       175.7 MiB/s
+codec::encode Vec<u8> 1MiB           41867.2 ns/op     23885.1 MiB/s
+codec::decode Vec<u8> 1MiB           64649.4 ns/op     15468.1 MiB/s
+codec::encode Vec<[u8;32]> 1MiB      40475.6 ns/op     24706.2 MiB/s
+codec::decode Vec<[u8;32]> 1MiB     410286.0 ns/op      2437.3 MiB/s
+codec::encode String 1MiB            36415.0 ns/op     27461.2 MiB/s
+codec::decode String 1MiB           117174.7 ns/op      8534.3 MiB/s
 ```
+
+Byte containers are encoded and decoded in bulk since `reliakit-codec` 1.2.
+Before that, on the same host, the four `Vec<u8>` and `Vec<[u8;32]>` workloads
+ran at 104.1, 123.5, 104.2 and 87.9 MiB/s.
 
 ## Why no criterion
 

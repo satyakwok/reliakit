@@ -40,8 +40,10 @@ This crate provides:
 - small sink/source traits that work without `std::io`,
 - helpers such as `encode_to_vec` and `decode_from_slice_exact`,
 - `DecodeLimits` and `decode_from_slice_with_limits` for untrusted input,
-- canonical implementations for integers, `bool`, strings, vectors, ordered
-  maps and sets, options, results, fixed arrays, and small tuples,
+- canonical implementations for integers, `bool`, strings, vectors, slices,
+  ordered maps and sets, options, results, fixed arrays, and small tuples,
+- bulk encoding and decoding of byte buffers such as `Vec<u8>` and
+  `Vec<[u8; 32]>`,
 - optional integrations with `reliakit-primitives`.
 
 ## When To Use
@@ -74,21 +76,21 @@ platform-dependent.
 
 ```toml
 [dependencies]
-reliakit-codec = "1.1"
+reliakit-codec = "1.2"
 ```
 
 With optional `reliakit-primitives` integrations:
 
 ```toml
 [dependencies]
-reliakit-codec = { version = "1.1", features = ["primitives"] }
+reliakit-codec = { version = "1.2", features = ["primitives"] }
 ```
 
 For `no_std` with allocation:
 
 ```toml
 [dependencies]
-reliakit-codec = { version = "1.1", default-features = false, features = ["alloc"] }
+reliakit-codec = { version = "1.2", default-features = false, features = ["alloc"] }
 ```
 
 ## Core Concepts
@@ -157,7 +159,7 @@ impl CanonicalDecode for Point {
 | `u128`, `i128` | fixed-width little-endian |
 | `bool` | `0x00` for false, `0x01` for true |
 | `str`, `String` | `u32` little-endian byte length, then UTF-8 bytes |
-| `Vec<T>` | `u32` little-endian item count, then each item |
+| `Vec<T>`, `[T]` | `u32` little-endian item count, then each item |
 | `BTreeMap<K, V>` | `u32` little-endian entry count, then each key and value, keys strictly increasing |
 | `BTreeSet<T>` | `u32` little-endian item count, then each item, strictly increasing |
 | `Option<T>` | `0x00` for `None`, `0x01` then value for `Some` |
@@ -171,6 +173,22 @@ types should follow the same strict pattern.
 Generic `[T; N]` decoding requires the `alloc` feature in this version because
 the crate forbids unsafe code and Rust 1.85 does not provide a stable fallible
 array initializer. In no-alloc builds, `[u8; N]` decoding is supported directly.
+
+### Byte Buffers
+
+`Vec<u8>`, `[u8]`, `[u8; N]`, and `Vec<[u8; N]>` are written with one
+`write_all` and read with bulk `read_exact` calls instead of one call per byte.
+The bytes are identical to the item-by-item encoding, so this changes speed
+only. `[T]` encodes like `Vec<T>` and is encode-only.
+
+The fast path comes from three provided trait methods:
+`CanonicalEncode::encode_slice`, and with `alloc`, `CanonicalDecode::decode_vec`
+and `CanonicalDecode::decode_array`. Their defaults handle one item at a time,
+so handwritten and derived implementations need no change. A type whose items
+are raw bytes can override them the way `u8` does.
+
+A `Vec<u8>` is a collection: under `DecodeLimits` its length counts against
+`max_len` and `max_total_items`, not `max_bytes`.
 
 ## Examples
 
@@ -215,8 +233,8 @@ Use `features = ["alloc"]` when you need `String`, `Vec<T>`, `BTreeMap<K, V>`,
 `BTreeSet<T>`, arrays decoded via temporary vectors, or `encode_to_vec`.
 
 Without `alloc`, the core traits, byte-slice reader, integer implementations,
-`bool`, `Option`, `Result`, tuple implementations, array encoding, and `[u8; N]`
-decoding remain available.
+`bool`, `Option`, `Result`, tuple implementations, array and slice encoding, and
+`[u8; N]` decoding remain available.
 
 ## Safety
 
@@ -240,6 +258,11 @@ with `CodecErrorKind::LimitExceeded` before anything is allocated or iterated. S
 from `DecodeLimits::new()`, `conservative()`, or `permissive()` and adjust with
 the `with_*` builders. The
 helpers without limits behave as before.
+
+A declared count never reserves memory by itself. A byte buffer longer than the
+unread input fails before anything is reserved, a streaming source is read in
+8 KiB chunks, and other vectors start from at most 64 KiB of capacity and grow
+as items are decoded.
 
 ## MSRV
 

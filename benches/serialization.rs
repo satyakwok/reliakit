@@ -30,7 +30,7 @@ fn bench(label: &str, payload: usize, mut op: impl FnMut()) {
         if elapsed >= Duration::from_millis(300) || iters >= 1 << 30 {
             let ns = elapsed.as_secs_f64() * 1e9 / iters as f64;
             let mib = (payload as f64 * iters as f64) / (1024.0 * 1024.0) / elapsed.as_secs_f64();
-            println!("{label:<28} {ns:>11.1} ns/op   {mib:>9.1} MiB/s");
+            println!("{label:<32} {ns:>11.1} ns/op   {mib:>9.1} MiB/s");
             return;
         }
         iters *= 2;
@@ -56,6 +56,68 @@ fn codec_records(records: u64) -> Vec<(u64, String)> {
     (0..records).map(|i| (i, format!("service-{i}"))).collect()
 }
 
+/// One mebibyte, the working set of the byte-buffer workloads.
+const MIB: usize = 1024 * 1024;
+
+/// Deterministic filler bytes from a small xorshift generator, so the byte
+/// workloads do not measure an all-zero page.
+fn filler_bytes(len: usize) -> Vec<u8> {
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+/// Encode and decode workloads over 1 MiB of binary data: a byte vector, a
+/// vector of 32-byte arrays (hashes, keys), and a string of the same size as
+/// the reference for one bulk copy.
+fn codec_byte_buffers() {
+    let bytes = filler_bytes(MIB);
+    let encoded = encode_to_vec(&bytes).unwrap();
+    bench("codec::encode Vec<u8> 1MiB", MIB, || {
+        black_box(encode_to_vec(black_box(&bytes)).unwrap());
+    });
+    bench("codec::decode Vec<u8> 1MiB", MIB, || {
+        let decoded: (Vec<u8>, usize) = decode_from_slice(black_box(&encoded)).unwrap();
+        black_box(decoded);
+    });
+
+    let hashes: Vec<[u8; 32]> = bytes
+        .chunks_exact(32)
+        .map(|chunk| {
+            let mut hash = [0u8; 32];
+            hash.copy_from_slice(chunk);
+            hash
+        })
+        .collect();
+    let encoded = encode_to_vec(&hashes).unwrap();
+    bench("codec::encode Vec<[u8;32]> 1MiB", MIB, || {
+        black_box(encode_to_vec(black_box(&hashes)).unwrap());
+    });
+    bench("codec::decode Vec<[u8;32]> 1MiB", MIB, || {
+        let decoded: (Vec<[u8; 32]>, usize) = decode_from_slice(black_box(&encoded)).unwrap();
+        black_box(decoded);
+    });
+
+    let text: String = bytes
+        .iter()
+        .map(|byte| char::from(b'a' + byte % 26))
+        .collect();
+    let encoded = encode_to_vec(&text).unwrap();
+    bench("codec::encode String 1MiB", MIB, || {
+        black_box(encode_to_vec(black_box(&text)).unwrap());
+    });
+    bench("codec::decode String 1MiB", MIB, || {
+        let decoded: (String, usize) = decode_from_slice(black_box(&encoded)).unwrap();
+        black_box(decoded);
+    });
+}
+
 fn main() {
     println!("reliakit serialization benchmarks (zero-dependency harness)\n");
 
@@ -78,5 +140,9 @@ fn main() {
         black_box(decoded);
     });
 
-    println!("\npayloads: json {json_bytes} B (200 records), codec {enc_len} B (500 records)");
+    codec_byte_buffers();
+
+    println!(
+        "\npayloads: json {json_bytes} B (200 records), codec {enc_len} B (500 records), byte buffers 1 MiB each"
+    );
 }
