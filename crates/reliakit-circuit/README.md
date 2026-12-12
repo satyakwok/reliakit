@@ -147,18 +147,24 @@ trips, rejects fast, recovers, and closes again.
 
 | Method | Purpose |
 |---|---|
-| `CircuitBreaker::new(failure_threshold, cooldown)` | Construct a breaker (const fn). |
-| `.with_success_threshold(n)` | Successes needed in HalfOpen to close (default `1`). |
-| `allow(now) -> bool` | Whether a call may proceed; advances Open → HalfOpen when the cooldown elapses. |
-| `allow_observed(now, F)` | As `allow`, but calls `F(from, to)` on transition. |
+| `CircuitBreaker::new(failure_threshold: u32, cooldown: u64) -> CircuitBreaker` | Construct a breaker (const fn). |
+| `.with_success_threshold(success_threshold: u32) -> CircuitBreaker` | Successes needed in HalfOpen to close (default `1`). |
+| `allow(now: u64) -> bool` | Whether a call may proceed; advances Open → HalfOpen when the cooldown elapses. |
+| `allow_observed(now: u64, on_state_change: F) -> bool` | As `allow`, but calls `F(from, to)` on transition. |
 | `on_success()` | Record a successful call. |
-| `on_success_observed(F)` | As `on_success`, but calls `F(from, to)` on transition. |
-| `on_failure(now)` | Record a failed call. |
-| `on_failure_observed(now, F)` | As `on_failure`, but calls `F(from, to)` on transition. |
+| `on_success_observed(on_state_change: F)` | As `on_success`, but calls `F(from, to)` on transition. |
+| `on_failure(now: u64)` | Record a failed call. |
+| `on_failure_observed(now: u64, on_state_change: F)` | As `on_failure`, but calls `F(from, to)` on transition. |
 | `state() -> State` | Current state (`Closed` / `Open` / `HalfOpen`). |
-| `trip(now)` / `reset()` | Force the breaker open or closed (e.g. from health signals). |
-| `trip_observed(now, F)` | As `trip`, but calls `F(from, to)` on transition. |
-| `reset_observed(F)` | As `reset`, but calls `F(from, to)` on transition. |
+| `trip(now: u64)` / `reset()` | Force the breaker open or closed (e.g. from health signals). |
+| `trip_observed(now: u64, on_state_change: F)` | As `trip`, but calls `F(from, to)` on transition. |
+| `reset_observed(on_state_change: F)` | As `reset`, but calls `F(from, to)` on transition. |
+
+`F` is any `FnMut(State, State)`. Methods without `->` return nothing.
+
+Time is a plain `u64` tick in a unit you choose (milliseconds is typical), and
+`cooldown` and every `now` use that same unit. These methods do not take
+`std::time::Instant` or `Duration`.
 
 ## Failure rate over a window: `RollingBreaker`
 
@@ -181,8 +187,9 @@ breaker.on_failure(0); // 3 failures within the window
 assert_eq!(breaker.state(), State::Open);
 ```
 
-It exposes the same methods as `CircuitBreaker` plus `window_size()` and
-`failures_in_window()`.
+It exposes the same methods as `CircuitBreaker`, with the same signatures, plus
+`window_size() -> usize` and `failures_in_window() -> u32`. Its constructor is
+`RollingBreaker::<WINDOW>::new(failure_threshold: u32, cooldown: u64)`.
 
 ## Pairs well with `reliakit-backoff`
 

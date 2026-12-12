@@ -100,11 +100,16 @@ gets throttled, and recovers.
 
 | Method | Purpose |
 |---|---|
-| `RateLimiter::new(capacity, refill_amount, refill_interval)` | Construct a limiter (const fn). Starts full. |
-| `try_acquire(now, tokens) -> bool` | Take `tokens` if available; consumes nothing on failure. |
-| `try_acquire_one(now) -> bool` | Take a single token. |
-| `available(now) -> u64` | Tokens available now, after refilling. |
-| `retry_after(now, tokens) -> Option<u64>` | Time until `tokens` are available (`Some(0)` if now; `None` if `tokens > capacity`). |
+| `RateLimiter::new(capacity: u64, refill_amount: u64, refill_interval: u64) -> RateLimiter` | Construct a limiter (const fn). Starts full. |
+| `try_acquire(now: u64, tokens: u64) -> bool` | Take `tokens` if available; consumes nothing on failure. |
+| `try_acquire_one(now: u64) -> bool` | Take a single token. |
+| `available(now: u64) -> u64` | Tokens available now, after refilling. |
+| `retry_after(now: u64, tokens: u64) -> Option<u64>` | Time until `tokens` are available (`Some(0)` if now; `None` if `tokens > capacity`). |
+
+Time is a plain `u64` tick in a unit you choose (milliseconds is typical), and
+`refill_interval`, every `now` and the result of `retry_after` use that same
+unit. These methods do not take
+`std::time::Instant` or `Duration`.
 
 ## Choosing the numbers
 

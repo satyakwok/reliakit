@@ -94,14 +94,14 @@ automatically; there is no implicitly unlimited entry point.
 
 | Item | Purpose |
 |---|---|
-| `parse(&[u8])` / `parse_str(&str)` | Parse with default limits. |
-| `parse_with_limits(&[u8], JsonLimits)` | Parse with an explicit limit profile. |
+| `parse(input: &[u8]) -> Result<JsonValue, JsonError>` / `parse_str(input: &str) -> Result<JsonValue, JsonError>` | Parse with default limits. |
+| `parse_with_limits(input: &[u8], limits: JsonLimits) -> Result<JsonValue, JsonError>` | Parse with an explicit limit profile. |
 | `JsonValue` | Owned value: `Null`, `Bool`, `Number`, `String`, `Array`, `Object`. |
 | `JsonNumber` | Precision-preserving number; `to_i64` / `to_u64` / `to_f64` / `try_from_f64`. |
 | `JsonObject` | Unique-key, insertion-ordered map (`get`, `insert`, `iter`). |
 | `JsonLimits` | `new` / `conservative` / `permissive` profiles + `with_*` builders. |
 | `JsonError` / `JsonErrorKind` / `JsonLimitKind` / `JsonPath` | Located, classified errors. |
-| `to_compact_string` / `to_compact_vec` | Deterministic compact serialization. |
+| `to_compact_string(value: &JsonValue) -> String` / `to_compact_vec(value: &JsonValue) -> Vec<u8>` | Deterministic compact serialization. |
 | `JsonEncode` / `JsonDecode` | Map your own types to and from JSON. |
 | `to_json_string` / `to_json_vec` / `from_json_str` | One-call typed encode/decode. |
 | `Streamer` | Pull-based streaming parser (`new`, `next_event`, `decode_string`, `decode_number`) matching `parse` validation and limits. |

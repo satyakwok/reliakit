@@ -76,21 +76,29 @@ for base in policy.delays() {
 
 | Constructor | Delay for attempt `n` |
 |---|---|
-| `Backoff::constant(base)` | `base` |
-| `Backoff::linear(base, step)` | `base + step * n` |
-| `Backoff::exponential(base, factor)` | `base * factor^n` |
-| `Backoff::fibonacci(base)` | `base * fib(n)` (`1, 1, 2, 3, 5, 8, ...`) |
+| `Backoff::constant(base: Duration) -> Backoff` | `base` |
+| `Backoff::linear(base: Duration, step: Duration) -> Backoff` | `base + step * n` |
+| `Backoff::exponential(base: Duration, factor: u32) -> Backoff` | `base * factor^n` |
+| `Backoff::fibonacci(base: Duration) -> Backoff` | `base * fib(n)` (`1, 1, 2, 3, 5, 8, ...`) |
 
-All are clamped to `with_max_delay(..)` and stop at `with_max_retries(..)`.
-`factor` is an integer multiplier (e.g. `2` doubles each attempt).
+All are clamped to `with_max_delay(max_delay: Duration)` and stop at
+`with_max_retries(max_retries: u32)`. `factor` is an integer multiplier (e.g.
+`2` doubles each attempt).
+
+| Method | Result |
+|---|---|
+| `delay(attempt: u32) -> Option<Duration>` | The delay before zero-based attempt `attempt`, or `None` once the retry limit is reached |
+| `delays() -> Delays` | An iterator over successive delays (`Item = Duration`) |
+
+Delays are `core::time::Duration` values throughout.
 
 ## Jitter
 
 | Function | Range |
 |---|---|
-| `full_jitter(delay, rand)` | `0 ..= delay` |
-| `equal_jitter(delay, rand)` | `delay/2 ..= delay` |
-| `decorrelated_jitter(base, prev, cap, rand)` | `base ..= prev*3`, capped at `cap` |
+| `full_jitter(delay: Duration, rand: u32) -> Duration` | `0 ..= delay` |
+| `equal_jitter(delay: Duration, rand: u32) -> Duration` | `delay/2 ..= delay` |
+| `decorrelated_jitter(base: Duration, prev: Duration, cap: Duration, rand: u32) -> Duration` | `base ..= prev*3`, capped at `cap` |
 
 `rand` is interpreted as the fraction `rand / u32::MAX`. Source it from `rand`,
 `getrandom`, or a hardware RNG.
