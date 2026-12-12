@@ -8,6 +8,16 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+### Added
+
+- `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
+  yields events incrementally under `JsonLimits` without building a full `JsonValue`
+  tree. Strings and numbers are validated during scanning and returned as opaque
+  `StringToken` / `NumberToken` values for infallible on-demand decoding, while
+  object keys are decoded eagerly so duplicate keys are rejected identically to
+  `parse`. Cumulative limits trip during the scan even without decoding. Includes
+  a `stream` example (`cargo run -p reliakit-json --example stream`).
+
 ## reliakit 1.2.0 - 2026-12-13
 
 ### Added
@@ -20,13 +30,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Added
 
-- `reliakit-json`: pull-based streaming parser (`Streamer` and `JsonEvent`) that
-  yields events incrementally under `JsonLimits` without building a full `JsonValue`
-  tree. Strings and numbers are validated during scanning and returned as opaque
-  `StringToken` / `NumberToken` values for infallible on-demand decoding, while
-  object keys are decoded eagerly so duplicate keys are rejected identically to
-  `parse`. Cumulative limits trip during the scan even without decoding. Includes
-  a `stream` example (`cargo run -p reliakit-json --example stream`).
 - `reliakit-chunk` 0.1.0, a new crate for content-defined chunking with FastCDC
   2020. Cut points equal those of the `fastcdc` crate's `v2020` module for the
   same sizes, normalization level and seed, and are permanent within a major

@@ -103,7 +103,7 @@ automatically; there is no implicitly unlimited entry point.
 | `JsonError` / `JsonErrorKind` / `JsonLimitKind` / `JsonPath` | Located, classified errors. |
 | `to_compact_string(value: &JsonValue) -> String` / `to_compact_vec(value: &JsonValue) -> Vec<u8>` | Deterministic compact serialization. |
 | `JsonEncode` / `JsonDecode` | Map your own types to and from JSON. |
-| `to_json_string` / `to_json_vec` / `from_json_str` | One-call typed encode/decode. |
+| `to_json_string(value: &T) -> String` / `to_json_vec(value: &T) -> Vec<u8>` / `from_json_str(input: &str) -> Result<T, JsonFromStrError>` | One-call typed encode/decode (`T: JsonEncode` or `T: JsonDecode`). |
 | `Streamer` | Pull-based streaming parser (`new`, `next_event`, `decode_string`, `decode_number`) matching `parse` validation and limits. |
 | `JsonEvent` | Streamed event: container bounds, decoded `Key`, opaque string/number tokens, literals, and `Eof`. |
 | `StringToken` / `NumberToken` | Opaque validated string/number tokens; `span()` exposes the byte range in the input. |

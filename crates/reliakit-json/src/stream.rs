@@ -263,25 +263,6 @@ impl<'a> Streamer<'a> {
         };
     }
 
-    /// Consumes separators (`,` and `:`), which produce no event.
-    fn consume(&mut self, byte: u8) {
-        match (&self.state, byte) {
-            (State::AfterObjValue, b',') => {
-                self.state = State::AfterObjComma;
-                self.parser.bump();
-            }
-            (State::AfterArrValue, b',') => {
-                self.state = State::ExpectValue;
-                self.parser.bump();
-            }
-            (State::AfterKey, b':') => {
-                self.state = State::ExpectValue;
-                self.parser.bump();
-            }
-            _ => {}
-        }
-    }
-
     /// Returns the next event, or an error if the input is not valid JSON.
     ///
     /// Each call scans just far enough to produce one event, skipping
@@ -331,7 +312,12 @@ impl<'a> Streamer<'a> {
             if self.is_event_byte(&byte) {
                 break byte;
             }
-            self.consume(byte);
+            self.state = match (&self.state, byte) {
+                (State::AfterObjValue, b',') => State::AfterObjComma,
+                (State::AfterArrValue, b',') | (State::AfterKey, b':') => State::ExpectValue,
+                _ => return Err(self.handle_invalid_byte()),
+            };
+            self.parser.bump();
         };
 
         match byte {
@@ -345,7 +331,7 @@ impl<'a> Streamer<'a> {
             b'"' => self.on_string_value(),
             b't' | b'f' | b'n' => self.on_literal_value(byte),
             b'-' | b'0'..=b'9' => self.on_number_value(),
-            _ => unreachable!("is_event_byte admits only the bytes handled above"),
+            _ => Err(self.handle_invalid_byte()),
         }
     }
 
