@@ -8,6 +8,14 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ## Unreleased
 
+## reliakit 1.2.0 - 2026-12-13
+
+### Added
+
+- `reliakit`: a `chunk` feature that re-exports `reliakit-chunk` as
+  `reliakit::chunk`. It is included in `full`, and the umbrella's `std` feature
+  forwards to it. The umbrella version is now 1.2.0.
+
 ## reliakit-chunk 0.1.0 - 2026-12-13
 
 ### Added

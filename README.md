@@ -307,7 +307,7 @@ pieces you want:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.1", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.2", features = ["ratelimit", "secret"] }
 ```
 
 ```rust
