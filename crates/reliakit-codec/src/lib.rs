@@ -657,6 +657,13 @@ mod tests {
             value
         );
         assert!(source.0.is_empty());
+
+        // A truncated input surfaces the source's own error.
+        let mut truncated = Bytes(vec![2, 0, 0, 0, 7]);
+        assert_eq!(
+            Vec::<u8>::decode(&mut truncated).unwrap_err(),
+            CodecError::unexpected_eof()
+        );
     }
 
     #[test]
