@@ -60,6 +60,13 @@ jobs:
       - name: Test (release)
         run: cargo test --workspace --all-features --release --locked
 
+      # The all-features run builds the tests with `std`, so a test module that
+      # relies on the std prelude (`Vec`, `vec!`) would still compile there.
+      # Running the suite without default features keeps the no_std test build
+      # working.
+      - name: Test reliakit-json (no default features)
+        run: cargo test -p reliakit-json --no-default-features --locked
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 

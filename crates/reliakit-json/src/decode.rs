@@ -92,6 +92,8 @@ mod tests {
     use super::*;
     use crate::encode::{JsonEncode, to_json_string};
     use crate::error::JsonDecodeErrorKind;
+    use alloc::vec;
+    use alloc::vec::Vec;
 
     fn decode<T: JsonDecode>(input: &str) -> T {
         from_json_str(input).expect("should decode")
