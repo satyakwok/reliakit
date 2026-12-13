@@ -52,7 +52,7 @@ Say so plainly instead of forcing it:
 | Keep API keys and passwords out of logs | `reliakit-secret` | 1.0 | references/boundaries.md |
 | Validated types (Port, Email, bounded strings) | `reliakit-primitives` | 1.1 | references/boundaries.md |
 | Report every invalid field at once | `reliakit-validate` | 1.0 | references/boundaries.md |
-| Parse untrusted JSON safely | `reliakit-json` | 1.1 | references/boundaries.md |
+| Parse untrusted JSON safely | `reliakit-json` | 1.2 | references/boundaries.md |
 | Parse untrusted CSV safely | `reliakit-csv` | 1.0 | references/boundaries.md |
 | Size-capped Vec/Map/Set, ring buffer | `reliakit-collections` | 1.2 | references/boundaries.md |
 | Byte-stable encoding to hash or sign | `reliakit-codec` | 1.3 | references/boundaries.md |

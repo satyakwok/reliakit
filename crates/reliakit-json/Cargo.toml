@@ -1,6 +1,6 @@
 [package]
 name = "reliakit-json"
-version = "1.1.0"
+version = "1.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -8,8 +8,8 @@ repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/reliakit-json"
 readme = "README.md"
-description = "Strict, bounded, and deterministic JSON for reliability-sensitive Rust. no_std + alloc, zero-dependency."
-keywords = ["json", "strict", "no-std", "deterministic", "reliability"]
+description = "Strict, bounded, and deterministic JSON for reliability-sensitive Rust, with incremental parsing for LLM streaming. no_std + alloc, zero-dependency."
+keywords = ["json", "strict", "no-std", "llm", "reliability"]
 categories = ["parser-implementations", "encoding", "no-std"]
 
 [package.metadata.docs.rs]
@@ -34,6 +34,10 @@ reliakit-validate = { path = "../reliakit-validate", version = "1", optional = t
 [[example]]
 name = "json_basic"
 path = "examples/basic.rs"
+
+[[example]]
+name = "json_push_stream"
+path = "examples/push_stream.rs"
 
 [lints]
 workspace = true

@@ -119,6 +119,11 @@ impl JsonObject {
         self.entries.push(JsonMember { key, value });
     }
 
+    /// The value of the last member, for a parser that grows it in place.
+    pub(crate) fn last_value_mut(&mut self) -> Option<&mut JsonValue> {
+        self.entries.last_mut().map(|member| &mut member.value)
+    }
+
     /// Returns the value for `key`, if present.
     pub fn get(&self, key: &str) -> Option<&JsonValue> {
         self.entries.iter().find(|m| m.key == key).map(|m| &m.value)

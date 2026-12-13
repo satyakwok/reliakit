@@ -38,6 +38,15 @@
 #    that asserts exact bytes and a roundtrip. Emptying it only removes
 #    assertions, and no test checks that a test helper asserts, so nothing can
 #    fail. It is test code, not crate behavior.
+#
+# One exclusion is in reliakit-json:
+#
+#  - `Keys::insert` in `push.rs`, the three replacements of `<` in
+#    `small.len() < SMALL_OBJECT_KEYS`: the comparison only decides when the
+#    keys move from the linear-search `Vec` to the `BTreeSet`. Both reject
+#    exactly the same duplicates, so every replacement changes speed, not
+#    behavior. Strictly equivalent. Duplicate detection itself is covered by
+#    `duplicate_keys_in_small_and_large_objects` and the differential tests.
 exclude_re = [
     'replace && with \|\| in named_fields',
     'reliakit-codec/src/decode\.rs.*replace DecodeSource::claim_len -> Result<\(\), CodecError> with Ok\(\(\)\)',
@@ -45,4 +54,5 @@ exclude_re = [
     'reliakit-codec/src/decode\.rs.*replace DecodeSource::admit_items -> Result<\(\), usize> with Ok\(\(\)\)',
     'reliakit-codec/src/decode\.rs.*replace DecodeSource::settle_items -> Result<\(\), CodecError> with Ok\(\(\)\)',
     'reliakit-codec/src/lib\.rs.*replace tests::assert_bytes with \(\)',
+    'reliakit-json/src/push\.rs.*replace < with (==|>|<=) in Keys::insert',
 ]

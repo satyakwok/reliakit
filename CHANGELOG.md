@@ -10,6 +10,27 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Added
 
+- `reliakit-json`: `PushStreamer` and `PushEvent`, a push-based parser for
+  JSON that arrives in chunks, such as a tool call streamed by an LLM. `feed`
+  takes chunks split anywhere (inside a key, an escape, or a UTF-8
+  character), `next_event` returns owned events or `NeedMoreData`, and
+  `finish` ends the input. With `with_snapshot`, `snapshot` returns the
+  document parsed so far as a `JsonValue`: strings grow as they arrive,
+  numbers and literals appear once complete. It is the same strict parser as
+  `parse`, with the same `JsonLimits`: fed any chunks and then finished, it
+  returns the events of `Streamer` and the error of `parse` (kind, offset,
+  line, column, path). Invalid UTF-8, a byte-order mark, and input over
+  `max_input_bytes` are reported when the parse reaches them, so an earlier
+  error can win and the `InputBytes` error is at `max_input_bytes` instead of
+  0; the rustdoc lists each case, and a test pins each one. The work is linear
+  in the input length for any chunking, and parsed bytes are dropped. Tests
+  compare it with `parse` and `Streamer` on every input of the existing
+  differential and frozen-behavior corpora at several chunk sizes, at every
+  split point of tricky documents, and on random documents. New example
+  `json_push_stream`. Design: `docs/rfcs/reliakit-json-push-streamer.md`.
+- `reliakit-json`: `JsonErrorKind::FeedAfterFinish`, returned by
+  `PushStreamer::feed` after `finish`. `JsonErrorKind` is `#[non_exhaustive]`,
+  so the variant is additive.
 - `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
   PRNG) over random text, corrupted documents, random records and typed rows.
   It checks that reading never panics, that accepted records stay within the
@@ -22,6 +43,12 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   misuse. A CI job builds and runs every Rust example in the references against
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
+
+### Changed
+
+- `reliakit-json` is now 1.2.0, for `PushStreamer` above. Its description
+  mentions incremental parsing for LLM streaming, and the keyword
+  `deterministic` is replaced by `llm`.
 
 ### Fixed
 
