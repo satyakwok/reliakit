@@ -633,7 +633,7 @@ Changed, without changing behavior:
   12).
 
 Reused: `JsonLimits`, `JsonError::new` and `with_path`, `JsonPath`,
-`KeySet<'static>`, `is_valid_json_number`, `decode_number`, `hex_value`, the
+`KeySet<'static>` (in the end not reused, see the follow-up), `is_valid_json_number`, `decode_number`, `hex_value`, the
 surrogate arithmetic. The escape and number walks in `parse.rs` cannot pause
 in the middle of a token, so the scanner has its own resumable versions, and
 the differential tests prove they agree with `parse`.
@@ -859,5 +859,392 @@ All accepted on 2026-12-13:
 
 ## Follow-up (filled in after implementation)
 
-Benchmark results, the benchmark source and its run command, and the
-before/after numbers of the existing benchmarks.
+### What was built, and where it differs from the plan
+
+The public API is the one of section 4: `PushStreamer::{new, with_snapshot,
+feed, finish, next_event, advance, snapshot}`, `PushEvent` (11 variants,
+`#[non_exhaustive]`) and `JsonErrorKind::FeedAfterFinish`. Three changes
+from the plan:
+
+1. **Own duplicate-key set.** Section 10 planned to reuse the parser's
+   `KeySet<'static>`. Comparing the bench binaries before and after showed
+   that sharing it changed the parser's machine code: `KeySet::clear` and the
+   `BTreeMap<Cow<str>, _>` insert were no longer inlined into
+   `parse_object`, because they had a second caller. `PushStreamer` now has
+   its own `Keys` set over `String`, with the same small-then-`BTreeSet`
+   scheme and the same threshold (32). `parse.rs` keeps only the change
+   planned (`hex_value` is `pub(super)`).
+2. **String text in the token.** The token always holds the decoded text,
+   which the event needs; with a snapshot the text of a string value is also
+   appended to the tree. Section 6.3 is updated to say so.
+3. **Test time.** The frozen-behavior hook runs every input at chunk sizes
+   1, 2, 3, 7, 64 and a random mix; the call pattern (drain after each feed,
+   once per feed, only at the end) varies at sizes 1 and the mix only, and
+   inputs over 16 KiB run at 7 and the mix only. The test takes about 40 s
+   in a debug build instead of 4 s (113,044 small inputs).
+
+### Tests
+
+All in `src/push_tests.rs` (unit, so they can use `VALID`, `INVALID`,
+`tight_limits` and the `cfg(test)` counters), the shared oracle
+`tests/support/push_oracle.rs`, and one call in `tests/frozen_behavior.rs`:
+
+| Section 12 item | Test |
+|---|---|
+| 1 differential | `differential_corpus_agrees_with_parse`; every `frozen_behavior` input through the hook |
+| 2 split points | `every_split_point_agrees_with_parse`, `bom_split_one_two_and_two_one` |
+| 3 snapshot table | `snapshot_table` |
+| 4 LLM fixture | `llm_tool_call_content_grows_and_ends_equal_to_parse` (chunk sizes 1..=50) |
+| 5 linear time | `one_byte_at_a_time_is_linear` (1 MiB string, 1 byte per feed: bytes inspected <= 4n + 64; with a snapshot, tree walks <= calls + 2, the 2 being the insert of the root and the final flush), `whole_document_is_inspected_about_once`, `parsed_bytes_are_dropped` (1 MiB fed 10 bytes at a time: the buffer never holds more than 40 bytes), `partly_parsed_buffer_is_compacted` (the caller leaves bytes unparsed: the buffer stays within a chunk plus twice the tail) |
+| 6 limits | `every_limit_trips_like_parse`, `input_bytes_trips_at_the_first_byte_over_the_limit`, `duplicate_keys_in_small_and_large_objects` |
+| 7 random | `fuzz_agrees_with_parse`, `random_documents_and_mutations_agree_with_parse` |
+| 8 determinism | `random_call_patterns_give_the_same_result`, `random_interleavings_with_advance_give_the_same_result`; every `check` also runs three call patterns |
+| 9 wall oracle | `tests/support/push_oracle.rs`; hand-written cases in `walls_the_oracle_does_not_model`, `input_bytes_trips_at_the_first_byte_over_the_limit`, `misplaced_valid_character_before_invalid_utf8_is_unexpected_byte`, `truncated_character_in_a_string_fails_before_finish` |
+| 10 misuse and latching | `truncated_input_needs_more_data_until_finish`, `empty_input_is_unexpected_eof_at_zero`, `complete_root_waits_for_finish_then_eof_repeats`, `errors_are_latched_by_every_method`, `feed_after_finish_is_an_error_and_latched` |
+| 11 existing tests | unchanged and passing; `frozen_behavior.txt` byte-identical |
+| 12 builds and quality | `--no-default-features` tests, MSRV 1.85 check (all features and none), `cargo check` on the four no_std CI targets; `cargo mutants` (see below) |
+| 13 pinned differences | `difference_input_bytes_offset`, `difference_earlier_grammar_error_wins_over_invalid_utf8`, `difference_error_found_without_reading_the_invalid_byte_wins`, `difference_earlier_error_wins_over_a_byte_order_mark`, `difference_events_before_the_invalid_byte`, plus `without_the_difference_the_error_is_parse_error` |
+
+**Mutation testing.** `cargo mutants -f crates/reliakit-json/src/push.rs
+-p reliakit-json -- --lib --all-features` (cargo-mutants 27.1.0, unit tests
+only, so each mutant takes seconds): 265 mutants, 77 unviable. The first run
+missed 14. Nine showed gaps in the tests and are now caught: `compact` (the
+memory test read the unparsed byte count instead of the bytes held), two
+branches of `blame` (a valid character before invalid UTF-8; a character cut
+by `max_input_bytes`), and two of the string scan (a truncated character
+followed by a quote, which must fail before `finish`; a string running into
+`max_input_bytes`). Five survive and are equivalent, no test can tell them
+apart: the three variants of the small-to-`BTreeSet` threshold in
+`Keys::insert` (only the data structure changes), and `|` replaced by `^` in
+`value << 4 | digit` and `hi << 10 | lo` (the low bits are zero). Three
+mutants time out (`finish` returning `Ok(())` without finishing, and two in
+the loop condition of `scan`), which the tests detect by never reaching
+`Eof`.
+
+The two random-input tests also assert that the oracle gives an exact
+expectation (not only the consistency checks across chunkings) for more than
+93% of their inputs. The surrogate-pair bug found by
+`random_documents_and_mutations_agree_with_parse` during development (the
+pair was combined with `|` instead of `+`, wrong for high surrogates from
+`U+D840`) is fixed and covered by that test.
+
+### Existing benchmarks, before and after
+
+`benches/serialization.rs`, rows `json::*`, built from `113cdbd` (before any
+code change) and from the implementation, run alternately 7 times each on the
+same machine (the bench binaries were copied out and run directly with the
+filter `json`). Median and range of the 7 runs:
+
+| Row | Before, median | After, median | Change | Before, range | After, range |
+|---|---:|---:|---:|---:|---:|
+| `json::parse` | 0.185 ms | 0.196 ms | +6.4% | 0.165 to 0.202 | 0.173 to 0.205 |
+| `json::parse mixed 1MiB` | 34.551 ms | 33.745 ms | -2.3% | 33.447 to 37.299 | 33.017 to 37.263 |
+| `json::parse long strings 1MiB` | 5.469 ms | 5.605 ms | +2.5% | 5.255 to 6.248 | 5.405 to 6.498 |
+| `json::parse numbers 1MiB` | 17.382 ms | 16.653 ms | -4.2% | 16.123 to 18.283 | 15.581 to 17.643 |
+| `json::parse small objects` | 52.923 ms | 50.599 ms | -4.4% | 50.093 to 56.608 | 48.915 to 59.902 |
+| `json::parse wide object 50k` | 38.638 ms | 40.041 ms | +3.6% | 36.956 to 43.763 | 36.622 to 49.213 |
+| `json::stream mixed 1MiB` | 14.208 ms | 13.263 ms | -6.7% | 12.403 to 14.555 | 12.439 to 17.196 |
+
+The changes go both ways and every "after" range overlaps its "before"
+range; an earlier 3-run comparison had `numbers` at +7.1% and `long strings`
+at -5.0%, a 5-run rerun of `numbers` gave +3.7%, and this 7-run one gives
+-4.2%. The machine is a shared VM (load average about 6 on 6 vCPUs), so a
+few percent is noise. The parser's source is unchanged (only `hex_value`
+became `pub(super)`), `size_of` of `JsonError`, `JsonErrorKind`, `JsonValue`
+and `Result<JsonValue, JsonError>` is the same before and after (56, 1, 32,
+56 bytes). Comparing the symbol sizes of the two bench binaries (`nm -S`),
+every parser and streamer function has the same size except
+`Parser::parse_object` (0x14d5 to 0x1479 bytes), `Parser::release_key_set`,
+`KeySet::insert` (+6 bytes), `Streamer::on_literal_value` (0x292 to 0x243)
+and some drop glue: inlining and codegen-unit partitioning shift when the
+crate has more code. Same size does not prove identical instructions; the
+benchmark is the measure.
+
+### Competitor benchmark
+
+Set up as in section 13, with these details:
+
+- The documents are tool calls of exactly 1024, 10240 and 102400 bytes:
+  `{"name":"write_file","arguments":{"path":"src/main.rs","content":"...","mode":"overwrite","tags":["rust","cli"]}}`,
+  whose `content` repeats a line of Rust with `\n`, `\t`, `\"` and `\\`
+  escapes and raw 2 and 4 byte UTF-8, padded with `x` to the size.
+- A chunk is the chunk size in bytes, extended to the next char boundary,
+  because the competitors take `&str` or `char`. Every library gets the same
+  chunks.
+- `jsonrepair-rs` is called as `jsonrepair` then `serde_json::from_str`,
+  which is what its `jsonrepair_value` does (`src/lib.rs` L339 and L521-530 in
+  0.2.7), so the `serde` feature is not needed.
+- `reliakit-json events only` is `feed` + `advance` without a snapshot: it
+  validates but keeps no value, so it is not checked against `parse` at the
+  end; every other library's final value is, and all matched.
+- Each case runs up to 11 times while its total stays under 20 seconds, and
+  at least 3 times; the median is reported, with the run count where it is
+  below 11.
+- Machine: shared VM, 6 vCPUs, AMD EPYC, load average about 6 from other
+  jobs during the run; rustc 1.100.1; release profile (default settings);
+  serde_json 1.0.157 resolved.
+
+`Cargo.toml`:
+
+```toml
+[package]
+name = "push-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone: not part of the reliakit workspace, so the repository's
+# Cargo.lock and its zero-dependency check are not involved.
+[workspace]
+
+[dependencies]
+reliakit-json = { path = "/path/to/reliakit/crates/reliakit-json" }
+partial-json-fixer = "=0.5.5"
+jsonrepair-rs = "=0.2.7"
+json-stream-parser = "=0.1.5"
+serde_json = "1"
+
+[profile.release]
+debug = false
+```
+
+`src/main.rs`:
+
+```rust
+//! Partial JSON while a tool call streams in: reliakit-json `PushStreamer`
+//! against partial-json-fixer, jsonrepair-rs and json-stream-parser.
+//!
+//! For each document size and chunk size, every contender receives the same
+//! chunks and, after each chunk, produces its current partial value:
+//!
+//! - `reliakit snapshot`: `feed` + `advance` + `snapshot()`.
+//! - `reliakit events`: `feed` + `advance`, no snapshot (validation only).
+//! - `pjf fix_json_parse`: append to a buffer, `fix_json_parse(&buffer)`.
+//! - `pjf fix_json+serde`: append, `fix_json(&buffer)`, `serde_json::from_str`.
+//! - `jsonrepair+serde`: append, `jsonrepair(&buffer)`, `serde_json::from_str`.
+//! - `json-stream-parser`: `add_char` for each char of the chunk, then
+//!   `get_result()`.
+//!
+//! A chunk is `size` bytes extended to the next char boundary, because the
+//! competitors take `&str` or `char`. The time is for the whole document;
+//! the median of repeated runs is reported. The final value of every
+//! contender is checked against `reliakit_json::parse`.
+//!
+//! Run: `cargo run --release`
+
+use std::hint::black_box;
+use std::time::{Duration, Instant};
+
+use reliakit_json::{JsonLimits, PushEvent, PushStreamer, to_compact_string};
+
+/// A tool call of at most `target` bytes, as close as whole chars allow,
+/// whose `content` is source text.
+fn tool_call(target: usize) -> String {
+    let line = "fn main() {\n\tprintln!(\"h\u{e9}llo \\\\ w\u{f6}rld \u{1f600}\");\n}\n";
+    let doc = |content: &str| {
+        let encoded = serde_json::to_string(content).unwrap();
+        format!(
+            "{{\"name\":\"write_file\",\"arguments\":{{\"path\":\"src/main.rs\",\"content\":{encoded},\"mode\":\"overwrite\",\"tags\":[\"rust\",\"cli\"]}}}}"
+        )
+    };
+    let mut content = String::new();
+    while doc(&(content.clone() + line)).len() <= target {
+        content.push_str(line);
+    }
+    while doc(&(content.clone() + "x")).len() <= target {
+        content.push('x');
+    }
+    doc(&content)
+}
+
+/// Byte ranges of `size` bytes, each extended to a char boundary.
+fn chunks(doc: &str, size: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < doc.len() {
+        let mut end = (start + size).min(doc.len());
+        while !doc.is_char_boundary(end) {
+            end += 1;
+        }
+        out.push((start, end));
+        start = end;
+    }
+    out
+}
+
+fn canonical(value: &serde_json::Value) -> String {
+    serde_json::to_string(value).unwrap()
+}
+
+/// Returns the final value in compact form, or `None` for a contender that
+/// builds no value.
+fn run(name: &str, doc: &str, parts: &[(usize, usize)]) -> Option<String> {
+    match name {
+        "reliakit snapshot" => {
+            let mut s = PushStreamer::with_snapshot(JsonLimits::default());
+            for &(a, b) in parts {
+                s.feed(doc[a..b].as_bytes()).unwrap();
+                s.advance().unwrap();
+                black_box(s.snapshot());
+            }
+            s.finish().unwrap();
+            assert_eq!(s.advance().unwrap(), PushEvent::Eof);
+            Some(to_compact_string(s.snapshot().unwrap()))
+        }
+        "reliakit events" => {
+            let mut s = PushStreamer::new(JsonLimits::default());
+            for &(a, b) in parts {
+                s.feed(doc[a..b].as_bytes()).unwrap();
+                black_box(s.advance().unwrap());
+            }
+            s.finish().unwrap();
+            // Validated to the end; there is no value to compare.
+            assert_eq!(s.advance().unwrap(), PushEvent::Eof);
+            None
+        }
+        "pjf fix_json_parse" => {
+            let mut buf = String::new();
+            let mut last = String::new();
+            for &(a, b) in parts {
+                buf.push_str(&doc[a..b]);
+                if let Ok(value) = partial_json_fixer::fix_json_parse(&buf) {
+                    black_box(&value);
+                    if b == doc.len() {
+                        last = value.to_string();
+                    }
+                }
+            }
+            Some(canonical(&serde_json::from_str(&last).unwrap()))
+        }
+        "pjf fix_json+serde" => {
+            let mut buf = String::new();
+            let mut last = serde_json::Value::Null;
+            for &(a, b) in parts {
+                buf.push_str(&doc[a..b]);
+                let fixed = partial_json_fixer::fix_json(&buf);
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&fixed) {
+                    last = black_box(value);
+                }
+            }
+            Some(canonical(&last))
+        }
+        "jsonrepair+serde" => {
+            let mut buf = String::new();
+            let mut last = serde_json::Value::Null;
+            for &(a, b) in parts {
+                buf.push_str(&doc[a..b]);
+                if let Ok(fixed) = jsonrepair_rs::jsonrepair(&buf) {
+                    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&fixed) {
+                        last = black_box(value);
+                    }
+                }
+            }
+            Some(canonical(&last))
+        }
+        "json-stream-parser" => {
+            let mut p = json_stream_parser::JsonStreamParser::new();
+            for &(a, b) in parts {
+                for c in doc[a..b].chars() {
+                    p.add_char(c).unwrap();
+                }
+                black_box(p.get_result());
+            }
+            Some(canonical(p.get_result()))
+        }
+        _ => unreachable!(),
+    }
+}
+
+const CONTENDERS: [&str; 6] = [
+    "reliakit snapshot",
+    "reliakit events",
+    "pjf fix_json_parse",
+    "pjf fix_json+serde",
+    "jsonrepair+serde",
+    "json-stream-parser",
+];
+
+fn main() {
+    // A run of a case is repeated up to MAX_RUNS times, or fewer while the
+    // total stays under BUDGET; at least MIN_RUNS times.
+    const MAX_RUNS: usize = 11;
+    const MIN_RUNS: usize = 3;
+    const BUDGET: Duration = Duration::from_secs(20);
+
+    println!("| Document | Chunk | Contender | Median | Runs |");
+    println!("|---:|---:|---|---:|---:|");
+    for kib in [1, 10, 100] {
+        let doc = tool_call(kib * 1024);
+        let expected = to_compact_string(&reliakit_json::parse(doc.as_bytes()).unwrap());
+        let expected = canonical(&serde_json::from_str(&expected).unwrap());
+        for size in [1, 5, 20, 50] {
+            let parts = chunks(&doc, size);
+            for name in CONTENDERS {
+                let mut times = Vec::new();
+                let started = Instant::now();
+                while times.len() < MAX_RUNS
+                    && (times.len() < MIN_RUNS || started.elapsed() < BUDGET)
+                {
+                    let t = Instant::now();
+                    let out = run(name, &doc, &parts);
+                    times.push(t.elapsed());
+                    if let Some(out) = out {
+                        let out = canonical(&serde_json::from_str(&out).unwrap());
+                        assert_eq!(out, expected, "{name} final value differs");
+                    }
+                }
+                times.sort();
+                let median = times[times.len() / 2];
+                println!(
+                    "| {} B | {size} | {name} | {:.3} ms | {} |",
+                    doc.len(),
+                    median.as_secs_f64() * 1e3,
+                    times.len()
+                );
+            }
+        }
+    }
+}
+```
+
+Run from the crate's directory, with `path` pointing at a reliakit checkout:
+
+```sh
+cargo run --release > results.md
+```
+
+Results (time for the whole document):
+
+| Document | Chunk | reliakit-json snapshot | reliakit-json events only | partial-json-fixer `fix_json_parse` | partial-json-fixer `fix_json` + serde_json | jsonrepair-rs + serde_json | json-stream-parser |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 KiB | 1 B | 0.121 ms | 0.107 ms | 1.349 ms | 4.960 ms | 9.540 ms | 0.110 ms |
+| 1 KiB | 5 B | 0.052 ms | 0.075 ms | 0.347 ms | 1.163 ms | 2.364 ms | 0.104 ms |
+| 1 KiB | 20 B | 0.028 ms | 0.018 ms | 0.107 ms | 0.266 ms | 0.360 ms | 0.069 ms |
+| 1 KiB | 50 B | 0.021 ms | 0.015 ms | 0.029 ms | 0.104 ms | 0.135 ms | 0.088 ms |
+| 10 KiB | 1 B | 1.102 ms | 1.066 ms | 119.2 ms | 384.3 ms | 529.9 ms | 0.945 ms |
+| 10 KiB | 5 B | 0.389 ms | 0.302 ms | 22.1 ms | 74.5 ms | 98.5 ms | 0.735 ms |
+| 10 KiB | 20 B | 0.213 ms | 0.130 ms | 5.092 ms | 20.1 ms | 30.8 ms | 0.842 ms |
+| 10 KiB | 50 B | 0.146 ms | 0.100 ms | 2.035 ms | 8.488 ms | 11.0 ms | 0.748 ms |
+| 100 KiB | 1 B | 12.0 ms | 14.6 ms | 10.93 s (3 runs) | 31.98 s (3 runs) | 48.83 s (3 runs) | 9.212 ms |
+| 100 KiB | 5 B | 3.769 ms | 3.019 ms | 1.94 s | 7.45 s (3 runs) | 11.68 s (3 runs) | 8.024 ms |
+| 100 KiB | 20 B | 1.862 ms | 1.286 ms | 541.9 ms | 1.93 s | 3.16 s (7 runs) | 8.481 ms |
+| 100 KiB | 50 B | 1.605 ms | 1.035 ms | 210.0 ms | 803.3 ms | 1.19 s | 7.615 ms |
+
+What the numbers show:
+
+- The three repair-based contenders re-read the whole buffer after every
+  chunk: their time grows with the square of the document size (100 KiB at
+  1-byte chunks: 11 s to 49 s). `PushStreamer` and json-stream-parser grow
+  linearly.
+- json-stream-parser is faster than `PushStreamer` at 1-byte chunks on the
+  10 and 100 KiB documents (0.945 ms against 1.066 and 1.102 ms; 9.2 ms
+  against 12.0 and 14.6 ms) and about level on 1 KiB. From 5-byte chunks on,
+  `PushStreamer` is faster, because it handles a chunk at once while
+  json-stream-parser takes one `char` at a time. json-stream-parser is
+  lenient and shows open nested containers as `null` (section 3).
+- The two `PushStreamer` modes are within noise of each other at 1-byte
+  chunks (the snapshot mode was faster on 100 KiB in this run). On the 10
+  and 100 KiB documents at 5 to 50-byte chunks the snapshot costs 25% to 64%
+  more; on 1 KiB the times are too small to separate from noise (at 5-byte
+  chunks the snapshot run was the faster one).
+
