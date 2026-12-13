@@ -162,10 +162,11 @@ pub enum PushEvent {
 ///
 /// # Memory
 ///
-/// Bytes are dropped once parsed. Without a snapshot, memory is bounded by
-/// the [`JsonLimits`] (the longest string, key or number, the nesting depth,
-/// the keys of open objects) plus the bytes fed but not yet parsed, not by
-/// the length of the input. Bytes beyond `max_input_bytes` are not kept.
+/// Parsed bytes are dropped by the next [`feed`](Self::feed). Without a
+/// snapshot, memory is bounded by the [`JsonLimits`] (the longest string,
+/// key or number, the nesting depth, the keys of open objects) plus the
+/// bytes fed but not yet parsed, not by the length of the input. Bytes
+/// beyond `max_input_bytes` are not kept.
 pub struct PushStreamer {
     limits: JsonLimits,
     /// Bytes fed and not yet parsed start at `buf[pos]`.
@@ -360,7 +361,6 @@ impl Literal {
 enum Token {
     None,
     Literal {
-        start: Pos,
         literal: Literal,
         matched: usize,
     },
@@ -1005,7 +1005,6 @@ impl PushStreamer {
                     _ => Literal::Null,
                 };
                 self.token = Token::Literal {
-                    start: here,
                     literal,
                     matched: 0,
                 };
@@ -1031,11 +1030,7 @@ impl PushStreamer {
         let mut token = core::mem::replace(&mut self.token, Token::None);
         let result = match &mut token {
             Token::None => Err(self.broken()),
-            Token::Literal {
-                start,
-                literal,
-                matched,
-            } => self.literal(*start, *literal, matched),
+            Token::Literal { literal, matched } => self.literal(*literal, matched),
             Token::Number { start, text } => self.number(*start, text),
             Token::Str {
                 start,
@@ -1051,8 +1046,7 @@ impl PushStreamer {
         result
     }
 
-    fn literal(&mut self, start: Pos, literal: Literal, matched: &mut usize) -> Scan<PushEvent> {
-        let _ = start;
+    fn literal(&mut self, literal: Literal, matched: &mut usize) -> Scan<PushEvent> {
         while let Some(&want) = literal.word().get(*matched) {
             match self.peek() {
                 None => return Err(self.eof_or_need(JsonErrorKind::UnexpectedEof)),
