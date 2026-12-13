@@ -13,13 +13,16 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use reliakit_codec::{decode_from_slice, encode_to_vec};
-use reliakit_json::parse;
+use reliakit_json::{JsonEvent, JsonLimits, Streamer, parse, parse_with_limits};
 
 /// Run `op` for at least ~300ms, then report nanoseconds per operation and
 /// throughput over a `payload`-byte working set. The iteration count grows until
 /// the measured run clears the time floor, which keeps short and long workloads
 /// comparable without a fixed, guessed iteration count.
 fn bench(label: &str, payload: usize, mut op: impl FnMut()) {
+    if !selected(label) {
+        return;
+    }
     let mut iters: u64 = 32;
     loop {
         let start = Instant::now();
@@ -50,6 +53,193 @@ fn json_payload(records: usize) -> String {
     }
     s.push_str("]}");
     s
+}
+
+/// `cargo bench -p reliakit-benches -- <filter>` runs only the workloads
+/// whose label contains `<filter>`.
+fn selected(label: &str) -> bool {
+    std::env::args()
+        .skip(1)
+        .find(|arg| !arg.starts_with('-'))
+        .is_none_or(|filter| label.contains(&filter))
+}
+
+/// Deterministic xorshift for the JSON documents below.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// Appends words until `s` reaches `len` bytes: mostly ASCII, some
+/// multi-byte scalars, some escapes.
+fn push_text(s: &mut String, rng: &mut Rng, len: usize) {
+    const WORDS: [&str; 8] = [
+        "reliakit",
+        "service",
+        r"h\u00e9llo",
+        r"caf\u00e9",
+        r"line\n",
+        r"q\\",
+        "\u{e9}t\u{e9}",
+        "\u{20ac}5",
+    ];
+    while s.len() < len {
+        s.push_str(WORDS[rng.below(WORDS.len() as u64) as usize]);
+        s.push(' ');
+    }
+}
+
+/// About `target` bytes of mixed JSON: records with nested objects and
+/// arrays, strings with and without escapes, integers, decimals and literals.
+fn json_mixed(target: usize) -> String {
+    let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+    let mut s = String::from(r#"{"records":["#);
+    let mut i = 0u64;
+    while s.len() < target {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&format!(
+            r#"{{"id":{i},"name":"service-{i}","active":{},"score":{}.{},"ratio":-{}e-{},"owner":null,"note":""#,
+            i % 3 == 0,
+            rng.below(100_000),
+            rng.below(1000),
+            rng.below(10),
+            rng.below(9) + 1,
+        ));
+        let note_end = s.len() + 16 + rng.below(48) as usize;
+        push_text(&mut s, &mut rng, note_end);
+        s.push_str(&format!(
+            r#"","tags":["a","bb","ccc"],"address":{{"city":"Jakarta","zip":"{:05}","geo":[{}.{},{}.{}]}}}}"#,
+            rng.below(100_000),
+            rng.below(90),
+            rng.below(1_000_000),
+            rng.below(180),
+            rng.below(1_000_000),
+        ));
+        i += 1;
+    }
+    s.push_str("]}");
+    s
+}
+
+/// 64 strings of 16 KiB each: long runs of text with rare escapes.
+fn json_long_strings() -> String {
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut s = String::from("[");
+    for i in 0..64 {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push('"');
+        let end = s.len() + 16 * 1024;
+        while s.len() < end {
+            match rng.below(64) {
+                0 => s.push_str(r"\n"),
+                1 => s.push_str(r"\u00e9"),
+                2 => s.push('\u{e9}'),
+                3 => s.push('\u{20ac}'),
+                _ => s.push(char::from(b'a' + rng.below(26) as u8)),
+            }
+        }
+        s.push('"');
+    }
+    s.push(']');
+    s
+}
+
+/// About `target` bytes of numbers: integers, negatives, decimals and
+/// exponents.
+fn json_numbers(target: usize) -> String {
+    let mut rng = Rng(0xd1b5_4a32_d192_ed03);
+    let mut s = String::from("[");
+    while s.len() < target {
+        if s.len() > 1 {
+            s.push(',');
+        }
+        let n = rng.next();
+        let text = match n % 4 {
+            0 => format!("{}", n >> 40),
+            1 => format!("-{}", n >> 44),
+            2 => format!("{}.{}", n >> 50, (n >> 8) % 100_000),
+            _ => format!("{}.{}e-{}", (n >> 60) + 1, (n >> 8) % 1000, n % 300),
+        };
+        s.push_str(&text);
+    }
+    s.push(']');
+    s
+}
+
+/// `objects` objects with 10 short keys each.
+fn json_small_objects(objects: usize) -> String {
+    const KEYS: [&str; 10] = [
+        "id", "kind", "name", "ok", "n", "x", "y", "tag", "ref", "ts",
+    ];
+    let mut s = String::from("[");
+    for i in 0..objects {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push('{');
+        for (k, key) in KEYS.iter().enumerate() {
+            if k > 0 {
+                s.push(',');
+            }
+            s.push_str(&format!(r#""{key}":{}"#, i + k));
+        }
+        s.push('}');
+    }
+    s.push(']');
+    s
+}
+
+/// One object with `keys` distinct keys in no particular order.
+fn json_wide_object(keys: usize) -> String {
+    let mut s = String::from("{");
+    for i in 0..keys {
+        if i > 0 {
+            s.push(',');
+        }
+        let key = (i as u32).wrapping_mul(0x9e37_79b9);
+        s.push_str(&format!(r#""key-{key:08x}":{i}"#));
+    }
+    s.push('}');
+    s
+}
+
+/// Parse workloads over documents of different shapes. Each is parsed with
+/// `JsonLimits::permissive()` so the shape, not a default limit, decides
+/// what is measured.
+fn json_workloads() {
+    let limits = JsonLimits::permissive();
+    let documents = [
+        ("json::parse mixed 1MiB", json_mixed(MIB)),
+        ("json::parse long strings 1MiB", json_long_strings()),
+        ("json::parse numbers 1MiB", json_numbers(MIB)),
+        ("json::parse small objects", json_small_objects(10_000)),
+        ("json::parse wide object 50k", json_wide_object(50_000)),
+    ];
+    for (label, doc) in &documents {
+        bench(label, doc.len(), || {
+            black_box(parse_with_limits(black_box(doc.as_bytes()), limits).unwrap());
+        });
+    }
+
+    let mixed = &documents[0].1;
+    bench("json::stream mixed 1MiB", mixed.len(), || {
+        let mut streamer = Streamer::new(black_box(mixed.as_bytes()), limits).unwrap();
+        while !matches!(streamer.next_event().unwrap(), JsonEvent::Eof) {}
+    });
 }
 
 fn codec_records(records: u64) -> Vec<(u64, String)> {
@@ -126,6 +316,8 @@ fn main() {
     bench("json::parse", json_bytes, || {
         black_box(parse(black_box(json.as_bytes())).unwrap());
     });
+
+    json_workloads();
 
     let records = codec_records(500);
     let encoded = encode_to_vec(&records).unwrap();

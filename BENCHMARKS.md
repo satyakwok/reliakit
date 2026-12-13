@@ -12,13 +12,27 @@ cargo bench -p reliakit-benches
 ```
 
 The harness grows its iteration count until a run clears a ~300 ms floor, then
-reports nanoseconds per operation and throughput over the working set.
+reports nanoseconds per operation and throughput over the working set. Pass a
+filter to run only the workloads whose label contains it:
+
+```sh
+cargo bench -p reliakit-benches -- json
+```
+
+The large JSON workloads parse with `JsonLimits::permissive()`, so the shape of
+the document, not a default limit, decides what is measured.
 
 ## What is measured
 
 | Workload | What it does |
 |---|---|
 | `json::parse` | Parse a ~11 KB JSON document (200 records) into a `JsonValue` |
+| `json::parse mixed 1MiB` | Parse ~1 MiB of records: nested objects and arrays, escaped and multi-byte strings, numbers, literals |
+| `json::parse long strings 1MiB` | Parse 64 strings of 16 KiB each, with rare escapes and multi-byte scalars |
+| `json::parse numbers 1MiB` | Parse an array of ~1 MiB of integers, decimals and exponents |
+| `json::parse small objects` | Parse 10,000 objects with 10 short keys each |
+| `json::parse wide object 50k` | Parse one object with 50,000 distinct keys |
+| `json::stream mixed 1MiB` | Pull every event from the mixed document with `Streamer`, decoding nothing |
 | `codec::encode_to_vec` | Encode 500 `(u64, String)` records to canonical bytes |
 | `codec::decode_from_slice` | Decode those canonical bytes back into the records |
 | `codec::encode Vec<u8> 1MiB` | Encode a 1 MiB byte vector |
