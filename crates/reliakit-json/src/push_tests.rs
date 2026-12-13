@@ -47,6 +47,15 @@ fn failure(kind: JsonErrorKind, offset: usize, line: usize, column: usize, path:
     }
 }
 
+/// The next event after `finish`, which is never `NeedMoreData`. Failing
+/// here, instead of waiting for `Eof` forever, keeps a broken `finish` from
+/// hanging the tests.
+fn next_after_finish(s: &mut PushStreamer) -> Result<PushEvent, crate::JsonError> {
+    let event = s.next_event()?;
+    assert_ne!(event, PushEvent::NeedMoreData, "NeedMoreData after finish");
+    Ok(event)
+}
+
 /// Every chunking of `check`, plus every split into two chunks.
 fn every_chunking(input: &[u8], limits: JsonLimits) -> Vec<Outcome> {
     let mut runs = Vec::new();
@@ -637,7 +646,7 @@ fn random_call_patterns_give_the_same_result() {
         }
         s.finish().unwrap();
         loop {
-            match s.next_event().unwrap() {
+            match next_after_finish(&mut s).unwrap() {
                 PushEvent::Eof => break,
                 event => events.push(event),
             }
@@ -682,7 +691,7 @@ fn random_interleavings_with_advance_give_the_same_result() {
                 }
             }
             s.finish()?;
-            while s.next_event()? != PushEvent::Eof {}
+            while next_after_finish(&mut s)? != PushEvent::Eof {}
             Ok(())
         })();
         let result = result.map_err(|err: crate::JsonError| Failure::from(&err));
@@ -1091,6 +1100,6 @@ fn whole_document_is_inspected_about_once() {
     let mut s = PushStreamer::new(JsonLimits::default());
     s.feed(&input).unwrap();
     s.finish().unwrap();
-    while s.next_event().unwrap() != PushEvent::Eof {}
+    while next_after_finish(&mut s).unwrap() != PushEvent::Eof {}
     assert!(s.inspected() <= 3 * input.len() + 64, "{}", s.inspected());
 }
