@@ -94,6 +94,7 @@ impl<T: JsonEncode + ?Sized> JsonEncode for &T {
 mod tests {
     use super::*;
     use crate::value::JsonObject;
+    use alloc::vec;
 
     #[test]
     fn scalars_encode_to_exact_text() {

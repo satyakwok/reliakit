@@ -48,6 +48,13 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   spent allocating the owned `JsonValue` (one allocation per string, key and
   number).
 
+### Fixed
+
+- `reliakit-json`: the unit tests build and pass with `--no-default-features`
+  again. The test modules in `lib.rs`, `encode.rs` and `decode.rs` now import
+  `Vec` and `vec!` from `alloc`. CI runs this configuration. Library code is
+  unchanged.
+
 ## reliakit-codec 1.2.0 - 2026-12-13
 
 ### Added

@@ -121,6 +121,8 @@ pub use write::{to_compact_string, to_compact_vec};
 mod tests {
     use super::*;
     use alloc::string::{String, ToString};
+    use alloc::vec;
+    use alloc::vec::Vec;
 
     fn parse_ok(input: &str) -> JsonValue {
         parse_str(input).expect("should parse")
