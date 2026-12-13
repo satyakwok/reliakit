@@ -139,8 +139,6 @@ pub(super) enum PathStep {
 pub(super) struct Parser<'a> {
     input: &'a [u8],
     pos: usize,
-    line: usize,
-    column: usize,
     limits: JsonLimits,
     nodes: usize,
     decoded_string_bytes: usize,
@@ -155,8 +153,6 @@ impl<'a> Parser<'a> {
         Self {
             input,
             pos: 0,
-            line: 1,
-            column: 1,
             limits,
             nodes: 0,
             decoded_string_bytes: 0,
@@ -167,14 +163,6 @@ impl<'a> Parser<'a> {
 
     pub(super) fn position(&self) -> usize {
         self.pos
-    }
-
-    pub(super) fn line(&self) -> usize {
-        self.line
-    }
-
-    pub(super) fn column(&self) -> usize {
-        self.column
     }
 
     pub(super) fn input(&self) -> &'a [u8] {
@@ -223,42 +211,24 @@ impl<'a> Parser<'a> {
     pub(super) fn bump(&mut self) -> u8 {
         let b = self.input[self.pos];
         self.pos += 1;
-        if b == b'\n' {
-            self.line += 1;
-            self.column = 1;
-        } else {
-            self.column += 1;
-        }
         b
     }
 
-    /// Skips `n` bytes that hold no newline.
-    fn advance(&mut self, n: usize) {
-        self.pos += n;
-        self.column += n;
-    }
-
     pub(super) fn skip_ws(&mut self) {
-        while let Some(b) = self.peek() {
-            if matches!(b, b' ' | b'\t' | b'\n' | b'\r') {
-                self.bump();
-            } else {
-                break;
-            }
-        }
+        self.pos += self.input[self.pos..]
+            .iter()
+            .take_while(|&&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+            .count();
     }
 
     pub(super) fn error(&self, kind: JsonErrorKind) -> JsonError {
-        JsonError::new(kind, self.pos, self.line, self.column).with_path(self.json_path())
+        self.error_at(kind, self.pos)
     }
 
-    pub(super) fn error_at(
-        &self,
-        kind: JsonErrorKind,
-        pos: usize,
-        line: usize,
-        column: usize,
-    ) -> JsonError {
+    /// An error at byte offset `pos`. Line and column are counted from the
+    /// input only here, so the scan itself never tracks them.
+    pub(super) fn error_at(&self, kind: JsonErrorKind, pos: usize) -> JsonError {
+        let (line, column) = line_column(self.input, pos);
         JsonError::new(kind, pos, line, column).with_path(self.json_path())
     }
 
@@ -377,17 +347,10 @@ impl<'a> Parser<'a> {
             }
 
             let key_pos = self.pos;
-            let key_line = self.line;
-            let key_column = self.column;
             let (key, text, entry) = self.parse_key()?;
 
             if !seen.insert(entry) {
-                return Err(self.error_at(
-                    JsonErrorKind::DuplicateKey,
-                    key_pos,
-                    key_line,
-                    key_column,
-                ));
+                return Err(self.error_at(JsonErrorKind::DuplicateKey, key_pos));
             }
             if seen.len() > self.limits.max_object_members() {
                 return Err(self.limit(JsonLimitKind::ObjectMembers));
@@ -490,7 +453,7 @@ impl<'a> Parser<'a> {
                     .iter()
                     .take_while(|&&b| b & 0xC0 == 0x80)
                     .count();
-                self.advance(over + 1 + tail - self.pos);
+                self.pos = over + 1 + tail;
                 return Err(self.limit(limit_kind));
             }
             if let Some(o) = out.as_deref_mut() {
@@ -499,7 +462,7 @@ impl<'a> Parser<'a> {
                 o.push_str(core::str::from_utf8(&rest[..run]).expect("validated UTF-8"));
             }
             decoded += run;
-            self.advance(run);
+            self.pos += run;
 
             match self.peek() {
                 None => return Err(self.error(JsonErrorKind::UnexpectedEof)),
@@ -616,32 +579,20 @@ impl<'a> Parser<'a> {
     /// and returns the token's byte range without allocating.
     fn walk_number(&mut self) -> Result<Range<usize>, JsonError> {
         let start = self.pos;
-        let start_line = self.line;
-        let start_column = self.column;
-        while let Some(b) = self.peek() {
-            if matches!(b, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') {
-                self.bump();
-            } else {
-                break;
-            }
-        }
+        self.pos += self.input[start..]
+            .iter()
+            .take_while(|&&b| matches!(b, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'))
+            .count();
         let token = &self.input[start..self.pos];
         if token.len() > self.limits.max_number_bytes() {
             return Err(self.error_at(
                 JsonErrorKind::LimitExceeded(JsonLimitKind::NumberBytes),
                 start,
-                start_line,
-                start_column,
             ));
         }
         let text = core::str::from_utf8(token).expect("validated UTF-8");
         if !is_valid_json_number(text) {
-            return Err(self.error_at(
-                JsonErrorKind::InvalidNumber,
-                start,
-                start_line,
-                start_column,
-            ));
+            return Err(self.error_at(JsonErrorKind::InvalidNumber, start));
         }
         Ok(start..self.pos)
     }

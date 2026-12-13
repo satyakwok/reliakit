@@ -399,8 +399,6 @@ impl<'a> Streamer<'a> {
 
     fn on_key(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
-        let line = self.parser.line();
-        let column = self.parser.column();
 
         let (key, text, entry) = self.parser.parse_key()?;
 
@@ -410,9 +408,7 @@ impl<'a> Streamer<'a> {
             return Err(self.parser.error(JsonErrorKind::UnexpectedByte));
         };
         if !seen.insert(entry) {
-            return Err(self
-                .parser
-                .error_at(JsonErrorKind::DuplicateKey, pos, line, column));
+            return Err(self.parser.error_at(JsonErrorKind::DuplicateKey, pos));
         }
         if seen.len() > self.parser.limits().max_object_members() {
             return Err(self.parser.limit(JsonLimitKind::ObjectMembers));
