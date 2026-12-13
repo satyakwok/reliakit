@@ -47,10 +47,51 @@
 #![warn(missing_docs)]
 
 use core::cmp::min;
+use core::fmt;
+
+/// Why [`RateLimiter::try_new`] rejected a configuration.
+///
+/// Each variant names the argument that was zero. When several are zero,
+/// the first one in argument order is reported.
+///
+/// ```
+/// use reliakit_ratelimit::{RateLimiter, RateLimiterError};
+///
+/// assert_eq!(RateLimiter::try_new(0, 1, 100), Err(RateLimiterError::ZeroCapacity));
+/// assert_eq!(RateLimiter::try_new(10, 0, 100), Err(RateLimiterError::ZeroRefillAmount));
+/// assert_eq!(RateLimiter::try_new(10, 1, 0), Err(RateLimiterError::ZeroRefillInterval));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RateLimiterError {
+    /// `capacity` was zero, so the bucket could never hold a token.
+    ZeroCapacity,
+    /// `refill_amount` was zero, so the bucket would never refill.
+    ZeroRefillAmount,
+    /// `refill_interval` was zero, which has no meaning as a refill period.
+    ZeroRefillInterval,
+}
+
+impl fmt::Display for RateLimiterError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RateLimiterError::ZeroCapacity => "rate limiter capacity must be greater than zero",
+            RateLimiterError::ZeroRefillAmount => {
+                "rate limiter refill amount must be greater than zero"
+            }
+            RateLimiterError::ZeroRefillInterval => {
+                "rate limiter refill interval must be greater than zero"
+            }
+        })
+    }
+}
+
+impl core::error::Error for RateLimiterError {}
 
 /// A token-bucket rate limiter.
 ///
-/// Construct one with [`RateLimiter::new`], then gate work with
+/// Construct one with [`RateLimiter::try_new`] (or [`RateLimiter::new`], which
+/// clamps zero arguments to `1`), then gate work with
 /// [`try_acquire`](Self::try_acquire) / [`try_acquire_one`](Self::try_acquire_one).
 /// The bucket starts full (a burst of up to `capacity` is allowed immediately).
 ///
@@ -73,9 +114,21 @@ impl RateLimiter {
     /// Creates a limiter that holds up to `capacity` tokens and adds
     /// `refill_amount` tokens every `refill_interval` time units.
     ///
-    /// The bucket starts full. `capacity`, `refill_amount`, and
-    /// `refill_interval` are each clamped to a minimum of `1` (a zero interval
-    /// would never refill and would divide by zero).
+    /// The bucket starts full.
+    ///
+    /// `new` never fails: a zero `capacity`, `refill_amount`, or
+    /// `refill_interval` is silently replaced by `1` (a zero interval would
+    /// never refill and would divide by zero). A zero usually means a
+    /// configuration mistake, and the clamped limiter then allows far less or
+    /// far more than intended. Prefer [`try_new`](Self::try_new), which
+    /// reports a zero argument as an error instead.
+    ///
+    /// ```
+    /// use reliakit_ratelimit::RateLimiter;
+    ///
+    /// let rl = RateLimiter::new(0, 0, 0);
+    /// assert_eq!((rl.capacity(), rl.refill_amount(), rl.refill_interval()), (1, 1, 1));
+    /// ```
     pub const fn new(capacity: u64, refill_amount: u64, refill_interval: u64) -> Self {
         let capacity = if capacity == 0 { 1 } else { capacity };
         Self {
@@ -89,6 +142,40 @@ impl RateLimiter {
             tokens: capacity,
             last_refill: 0,
         }
+    }
+
+    /// Creates a limiter like [`new`](Self::new), but rejects zero arguments
+    /// instead of clamping them.
+    ///
+    /// The bucket starts full. Returns the [`RateLimiterError`] for the first
+    /// zero argument, checked in the order `capacity`, `refill_amount`,
+    /// `refill_interval`. For nonzero arguments the result equals
+    /// `RateLimiter::new(capacity, refill_amount, refill_interval)`.
+    ///
+    /// ```
+    /// use reliakit_ratelimit::{RateLimiter, RateLimiterError};
+    ///
+    /// let mut rl = RateLimiter::try_new(10, 1, 100)?;
+    /// assert!(rl.try_acquire_one(0));
+    ///
+    /// assert_eq!(RateLimiter::try_new(0, 1, 100), Err(RateLimiterError::ZeroCapacity));
+    /// # Ok::<(), RateLimiterError>(())
+    /// ```
+    pub const fn try_new(
+        capacity: u64,
+        refill_amount: u64,
+        refill_interval: u64,
+    ) -> Result<Self, RateLimiterError> {
+        if capacity == 0 {
+            return Err(RateLimiterError::ZeroCapacity);
+        }
+        if refill_amount == 0 {
+            return Err(RateLimiterError::ZeroRefillAmount);
+        }
+        if refill_interval == 0 {
+            return Err(RateLimiterError::ZeroRefillInterval);
+        }
+        Ok(Self::new(capacity, refill_amount, refill_interval))
     }
 
     /// Returns the bucket capacity (the maximum burst).
@@ -317,6 +404,107 @@ mod tests {
         assert_eq!(rl.capacity(), 1);
         assert_eq!(rl.refill_amount(), 1);
         assert_eq!(rl.refill_interval(), 1);
+    }
+
+    #[test]
+    fn try_new_accepts_nonzero_and_matches_new() {
+        assert_eq!(
+            RateLimiter::try_new(10, 2, 100),
+            Ok(RateLimiter::new(10, 2, 100))
+        );
+        let rl = RateLimiter::try_new(1, 1, 1).unwrap();
+        assert_eq!(rl.capacity(), 1);
+        assert_eq!(rl.refill_amount(), 1);
+        assert_eq!(rl.refill_interval(), 1);
+        let mut big = RateLimiter::try_new(u64::MAX, u64::MAX, u64::MAX).unwrap();
+        assert_eq!(big.available(0), u64::MAX);
+    }
+
+    #[test]
+    fn try_new_rejects_each_zero_argument() {
+        assert_eq!(
+            RateLimiter::try_new(0, 1, 1),
+            Err(RateLimiterError::ZeroCapacity)
+        );
+        assert_eq!(
+            RateLimiter::try_new(1, 0, 1),
+            Err(RateLimiterError::ZeroRefillAmount)
+        );
+        assert_eq!(
+            RateLimiter::try_new(1, 1, 0),
+            Err(RateLimiterError::ZeroRefillInterval)
+        );
+    }
+
+    #[test]
+    fn try_new_reports_first_zero_in_argument_order() {
+        assert_eq!(
+            RateLimiter::try_new(0, 0, 0),
+            Err(RateLimiterError::ZeroCapacity)
+        );
+        assert_eq!(
+            RateLimiter::try_new(0, 1, 0),
+            Err(RateLimiterError::ZeroCapacity)
+        );
+        assert_eq!(
+            RateLimiter::try_new(1, 0, 0),
+            Err(RateLimiterError::ZeroRefillAmount)
+        );
+    }
+
+    #[test]
+    fn try_new_is_usable_in_const_context() {
+        const RL: Result<RateLimiter, RateLimiterError> = RateLimiter::try_new(5, 1, 10);
+        assert_eq!(RL.map(|rl| rl.capacity()), Ok(5));
+    }
+
+    #[test]
+    fn error_display_names_the_argument() {
+        use core::fmt::Write;
+
+        struct Buf {
+            bytes: [u8; 64],
+            len: usize,
+        }
+        impl Write for Buf {
+            fn write_str(&mut self, s: &str) -> core::fmt::Result {
+                let end = self.len + s.len();
+                if end > self.bytes.len() {
+                    return Err(core::fmt::Error);
+                }
+                self.bytes[self.len..end].copy_from_slice(s.as_bytes());
+                self.len = end;
+                Ok(())
+            }
+        }
+        fn shown(e: RateLimiterError) -> Buf {
+            let mut buf = Buf {
+                bytes: [0; 64],
+                len: 0,
+            };
+            write!(buf, "{e}").unwrap();
+            buf
+        }
+        let cases = [
+            (
+                RateLimiterError::ZeroCapacity,
+                "rate limiter capacity must be greater than zero",
+            ),
+            (
+                RateLimiterError::ZeroRefillAmount,
+                "rate limiter refill amount must be greater than zero",
+            ),
+            (
+                RateLimiterError::ZeroRefillInterval,
+                "rate limiter refill interval must be greater than zero",
+            ),
+        ];
+        for (error, text) in cases {
+            let buf = shown(error);
+            assert_eq!(&buf.bytes[..buf.len], text.as_bytes());
+        }
+        let as_error: &dyn core::error::Error = &RateLimiterError::ZeroCapacity;
+        assert!(as_error.source().is_none());
     }
 }
 
