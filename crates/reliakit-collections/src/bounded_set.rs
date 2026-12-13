@@ -10,6 +10,19 @@ use core::ops::Deref;
 /// hashing or ordering machinery, membership tests are a linear scan, which is
 /// fine for the small, bounded sizes this type is meant for.
 ///
+/// # Complexity
+///
+/// Elements need only [`PartialEq`], so uniqueness is checked by comparing:
+///
+/// - [`new`](Self::new) compares every pair of elements, `O(n²)`. At `n` near
+///   10,000 that is tens of milliseconds, and at 100,000 it is seconds.
+/// - [`insert`](Self::insert), [`remove`](Self::remove), and
+///   [`contains`](Self::contains) scan the elements, `O(n)`.
+///
+/// `n` is at most `MAX`. For untrusted input or a large `MAX`, prefer
+/// [`BoundedOrdSet`](crate::BoundedOrdSet) when `T: Ord`: `new` is
+/// `O(n log n)` and each operation `O(log n)`.
+///
 /// Mutations that would violate the bounds return a [`CollectionError`] instead
 /// of panicking. Construction rejects duplicate elements with
 /// [`CollectionError::Duplicate`].
@@ -68,6 +81,10 @@ impl<T: PartialEq, const MIN: usize, const MAX: usize> BoundedSet<T, MIN, MAX> {
     ///
     /// Returns an error if the bounds are invalid (`MIN > MAX`), the element
     /// count is out of range, or the vector contains duplicates.
+    ///
+    /// Compares every pair of elements, `O(n²)`: see
+    /// [Complexity](Self#complexity). A vector longer than `MAX` is rejected
+    /// before any element is compared.
     pub fn new(items: Vec<T>) -> CollectionResult<Self> {
         if MIN > MAX {
             return Err(CollectionError::InvalidBounds { min: MIN, max: MAX });

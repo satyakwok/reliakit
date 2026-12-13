@@ -24,9 +24,25 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `ZeroRefillInterval`) for a zero argument instead of clamping it to `1`.
   `RateLimiter::new` is unchanged; its documentation now states the clamping
   and points to `try_new`.
+- `reliakit-collections`: `BoundedOrdSet<T, MIN, MAX>` and
+  `BoundedOrdMap<K, V, MIN, MAX>`, the bounded set and map for `Ord` elements
+  and keys, behind the `alloc` feature. They have the bound rules, errors, and
+  operations of `BoundedSet` and `BoundedMap`, are backed by `BTreeSet` and
+  `BTreeMap`, and iterate in ascending order. `new` is `O(n log n)` instead of
+  `O(n²)` and each lookup, insert, or remove is `O(log n)` instead of `O(n)`:
+  building a set from 100,000 elements takes about 15 ms instead of about
+  2.6 s. Lookups also accept borrowed forms (`get("key")` for `String` keys).
+  Property tests check that they behave like the `PartialEq` types on random
+  input, and `benches/collections.rs` measures both at 1,000, 10,000, and
+  100,000 elements.
 
 ### Changed
 
+- `reliakit-collections` is now 1.2.0, for `BoundedOrdSet` and `BoundedOrdMap`
+  above.
+- `reliakit-collections`: the docs of `BoundedSet` and `BoundedMap` state their
+  complexity (`O(n²)` construction, `O(n)` lookup) and recommend
+  `BoundedOrdSet` and `BoundedOrdMap` for untrusted input or a large `MAX`.
 - `reliakit-json` is now 1.1.0. The release carries the streaming parser above
   and the faster parser below.
 - `reliakit-ratelimit` is now 1.1.0, for `RateLimiter::try_new` above.

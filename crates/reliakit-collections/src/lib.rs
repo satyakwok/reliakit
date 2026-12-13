@@ -13,13 +13,18 @@
 //!   unique keys and an enforced entry-count range.
 //! - [`BoundedSet<T, MIN, MAX>`], an insertion-ordered set of unique elements
 //!   with an enforced count range.
+//! - [`BoundedOrdMap<K, V, MIN, MAX>`] and [`BoundedOrdSet<T, MIN, MAX>`], the
+//!   same bounded map and set for `Ord` keys and elements, backed by a
+//!   `BTreeMap` and `BTreeSet` and iterated in ascending order.
 //! - [`RingBuffer<T>`], a fixed-capacity circular buffer that overwrites the
 //!   oldest element when full (a rolling window that never fails to push).
 //!
-//! [`BoundedMap`] and [`BoundedSet`] are backed by a `Vec` and use linear scans
-//! for lookup, so they stay deterministic and dependency-free (no hashing or
-//! ordering machinery) and are meant for the small, bounded sizes their bounds
-//! describe.
+//! [`BoundedMap`] and [`BoundedSet`] need only `PartialEq`. They are backed by
+//! a `Vec` and use linear scans: `new` compares every pair, `O(n²)`, and each
+//! lookup, insert, or remove is `O(n)`. They are meant for the small sizes
+//! their bounds describe. For untrusted input or a large `MAX`, use
+//! [`BoundedOrdMap`] and [`BoundedOrdSet`]: `new` is `O(n log n)` and each
+//! lookup, insert, or remove is `O(log n)`.
 //!
 //! # Examples
 //!
@@ -49,12 +54,14 @@
 //!
 //! - `std` (default) enables `std::error::Error` for [`CollectionError`] and
 //!   implies `alloc`.
-//! - `alloc` enables [`BoundedVec`], which is backed by `Vec<T>`.
+//! - `alloc` enables the collection types, which allocate: [`BoundedVec`],
+//!   [`BoundedMap`], [`BoundedSet`], [`BoundedOrdMap`], [`BoundedOrdSet`], and
+//!   [`RingBuffer`].
 //!
 //! # `no_std`
 //!
-//! The crate supports `no_std`. [`BoundedVec`] requires the `alloc` feature
-//! (enabled by default via `std`). The error types ([`CollectionError`],
+//! The crate supports `no_std`. The collection types require the `alloc`
+//! feature (enabled by default via `std`). The error types ([`CollectionError`],
 //! [`CollectionResult`]) are available without `alloc`.
 
 #![cfg_attr(not(feature = "std"), no_std)]
@@ -67,6 +74,10 @@ extern crate alloc;
 #[cfg(feature = "alloc")]
 mod bounded_map;
 #[cfg(feature = "alloc")]
+mod bounded_ord_map;
+#[cfg(feature = "alloc")]
+mod bounded_ord_set;
+#[cfg(feature = "alloc")]
 mod bounded_set;
 #[cfg(feature = "alloc")]
 mod bounded_vec;
@@ -76,6 +87,10 @@ mod ring_buffer;
 
 #[cfg(feature = "alloc")]
 pub use bounded_map::BoundedMap;
+#[cfg(feature = "alloc")]
+pub use bounded_ord_map::BoundedOrdMap;
+#[cfg(feature = "alloc")]
+pub use bounded_ord_set::BoundedOrdSet;
 #[cfg(feature = "alloc")]
 pub use bounded_set::BoundedSet;
 #[cfg(feature = "alloc")]

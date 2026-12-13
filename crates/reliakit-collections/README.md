@@ -39,14 +39,14 @@ This crate covers bounded collection types. The following are out of scope:
 
 ```toml
 [dependencies]
-reliakit-collections = "1.1"
+reliakit-collections = "1.2"
 ```
 
 For `no_std` environments:
 
 ```toml
 [dependencies]
-reliakit-collections = { version = "1.1", default-features = false, features = ["alloc"] }
+reliakit-collections = { version = "1.2", default-features = false, features = ["alloc"] }
 ```
 
 ## Examples
@@ -133,6 +133,23 @@ assert!(sessions.insert(4).is_err());      // at capacity
 assert!(sessions.contains(&3));
 ```
 
+### Large or untrusted input
+
+`BoundedMap` and `BoundedSet` need only `PartialEq`, so `new` compares every
+pair (`O(n²)`) and each lookup scans (`O(n)`). That is fine for small bounds;
+building one from 100,000 elements takes seconds. When keys are `Ord`, use
+`BoundedOrdMap` and `BoundedOrdSet`: same bounds and errors, `O(n log n)`
+construction, `O(log n)` lookup, iterated in ascending order.
+
+```rust
+use reliakit_collections::BoundedOrdSet;
+
+let ids: Vec<u64> = (0..100_000).rev().collect();
+let set = BoundedOrdSet::<u64, 1, 100_000>::new(ids).unwrap(); // milliseconds
+assert!(set.contains(&42));
+assert_eq!(set.iter().next(), Some(&0)); // ascending order
+```
+
 ## Available Types
 
 | Type | Description |
@@ -140,6 +157,8 @@ assert!(sessions.contains(&3));
 | `BoundedVec<T, MIN, MAX>` | `Vec<T>` constrained to hold between `MIN` and `MAX` elements |
 | `BoundedMap<K, V, MIN, MAX>` | Insertion-ordered map with unique keys and an enforced entry-count range (vec-backed, linear lookup) |
 | `BoundedSet<T, MIN, MAX>` | Insertion-ordered set of unique elements with an enforced count range (vec-backed, linear lookup) |
+| `BoundedOrdMap<K, V, MIN, MAX>` | The same bounded map for `Ord` keys, backed by a `BTreeMap` (`O(log n)` lookup, key order) |
+| `BoundedOrdSet<T, MIN, MAX>` | The same bounded set for `Ord` elements, backed by a `BTreeSet` (`O(log n)` lookup, ascending order) |
 | `RingBuffer<T>` | Fixed-capacity circular buffer that overwrites the oldest element when full |
 
 ## Feature Flags
@@ -147,12 +166,12 @@ assert!(sessions.contains(&3));
 | Flag | Default | Description |
 |---|---|---|
 | `std` | yes | Enables `std::error::Error` for `CollectionError`; implies `alloc` |
-| `alloc` | no | Enables `BoundedVec`, `BoundedMap`, `BoundedSet`, and `RingBuffer` (backed by `alloc`) |
+| `alloc` | no | Enables `BoundedVec`, `BoundedMap`, `BoundedSet`, `BoundedOrdMap`, `BoundedOrdSet`, and `RingBuffer` (backed by `alloc`) |
 
 ## `no_std`
 
-The crate supports `no_std`. `BoundedVec`, `BoundedMap`, `BoundedSet`, and
-`RingBuffer` require the `alloc` feature (enabled by default via `std`). The
+The crate supports `no_std`. `BoundedVec`, `BoundedMap`, `BoundedSet`,
+`BoundedOrdMap`, `BoundedOrdSet`, and `RingBuffer` require the `alloc` feature (enabled by default via `std`). The
 error types (`CollectionError`, `CollectionResult`) are available without
 `alloc`.
 
