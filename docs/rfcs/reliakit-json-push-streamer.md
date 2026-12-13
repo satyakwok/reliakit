@@ -913,10 +913,12 @@ memory test read the unparsed byte count instead of the bytes held), two
 branches of `blame` (a valid character before invalid UTF-8; a character cut
 by `max_input_bytes`), and two of the string scan (a truncated character
 followed by a quote, which must fail before `finish`; a string running into
-`max_input_bytes`). Five survive and are equivalent, no test can tell them
-apart: the three variants of the small-to-`BTreeSet` threshold in
-`Keys::insert` (only the data structure changes), and `|` replaced by `^` in
-`value << 4 | digit` and `hi << 10 | lo` (the low bits are zero). Three
+`max_input_bytes`). Five were equivalent, no test can tell them
+apart: `|` replaced by `^` in `value << 4 | digit` and `hi << 10 | lo` (the
+low bits are zero), now written with `wrapping_add` so no such mutant is
+generated; and the three variants of the small-to-`BTreeSet` threshold in
+`Keys::insert` (only the data structure changes), now excluded in
+`.cargo/mutants.toml` with that reason, like the existing exclusions. Three
 mutants time out (`finish` returning `Ok(())` without finishing, and two in
 the loop condition of `scan`), which the tests detect by never reaching
 `Eof`.

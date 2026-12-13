@@ -1159,8 +1159,9 @@ impl PushStreamer {
                         return Err(self.blame(JsonErrorKind::InvalidUnicodeEscape));
                     };
                     self.consume(1)?;
-                    // At most three digits were read, so nothing is shifted out.
-                    let value = value.wrapping_shl(4) | digit;
+                    // At most three digits were read, so nothing is shifted out,
+                    // and the digit fills the four bits the shift cleared.
+                    let value = value.wrapping_shl(4).wrapping_add(digit);
                     let digits = digits.saturating_add(1);
                     if digits < 4 {
                         *escape = Escape::Hex {
@@ -1186,7 +1187,7 @@ impl PushStreamer {
                             let hi = u32::from(high.wrapping_sub(0xD800));
                             let lo = u32::from(value.wrapping_sub(0xDC00));
                             // At most 0x10FFFF, so the sum cannot wrap.
-                            0x10000_u32.wrapping_add(hi.wrapping_shl(10) | lo)
+                            0x10000_u32.wrapping_add(hi.wrapping_shl(10).wrapping_add(lo))
                         }
                     };
                     let Some(c) = char::from_u32(scalar) else {
