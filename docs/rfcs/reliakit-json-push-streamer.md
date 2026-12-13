@@ -919,9 +919,11 @@ low bits are zero), now written with `wrapping_add` so no such mutant is
 generated; and the three variants of the small-to-`BTreeSet` threshold in
 `Keys::insert` (only the data structure changes), now excluded in
 `.cargo/mutants.toml` with that reason, like the existing exclusions. Three
-mutants time out (`finish` returning `Ok(())` without finishing, and two in
-the loop condition of `scan`), which the tests detect by never reaching
-`Eof`.
+mutants (`finish` returning `Ok(())` without finishing, and two in the loop
+condition of `scan`) first timed out, because a test waited for `Eof` without
+a bound; the tests now fail on `NeedMoreData` after `finish`, so they are
+caught. The CI job over the pull request's diff (full test suite) ends with
+261 mutants: 183 caught, 78 unviable, none missed, no timeouts.
 
 The two random-input tests also assert that the oracle gives an exact
 expectation (not only the consistency checks across chunkings) for more than
