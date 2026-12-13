@@ -10,6 +10,33 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Added
 
+- `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
+  PRNG) over random text, corrupted documents, random records and typed rows.
+  It checks that reading never panics, that accepted records stay within the
+  `CsvLimits` they were read with and survive a write and a second read
+  unchanged, that error locations are valid, and that tighter limits only ever
+  reject. It found no bug, so behavior and the version are unchanged.
+- An agent skill for coding assistants in `skills/reliakit`
+  (`npx skills add satyakwok/reliakit`): which crate to pick, the versions to
+  use, reference examples, and `scripts/check_reliakit.py`, a checker for common
+  misuse. A CI job builds and runs every Rust example in the references against
+  the workspace crates (examples that need tokio are skipped) and requires the
+  checker to report no errors on them.
+
+### Fixed
+
+- `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
+  `reliakit-validate`: the tests build and pass with `--no-default-features
+  --features alloc`. The test modules of `BoundedMap`, `BoundedSet` and
+  `BoundedVec` import `vec!`, and those of `primitives` `net` and `text` import
+  `String` and `ToString`, from `alloc`. The `primitives` examples now require
+  the `std` feature they need (they declared `alloc`). CI runs this
+  configuration next to `reliakit-json`. Library code is unchanged.
+
+## reliakit-json 1.2.0 - 2026-12-14
+
+### Added
+
 - `reliakit-json`: `PushStreamer` and `PushEvent`, a push-based parser for
   JSON that arrives in chunks, such as a tool call streamed by an LLM. `feed`
   takes chunks split anywhere (inside a key, an escape, or a UTF-8
@@ -31,24 +58,10 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 - `reliakit-json`: `JsonErrorKind::FeedAfterFinish`, returned by
   `PushStreamer::feed` after `finish`. `JsonErrorKind` is `#[non_exhaustive]`,
   so the variant is additive.
-- `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
-  PRNG) over random text, corrupted documents, random records and typed rows.
-  It checks that reading never panics, that accepted records stay within the
-  `CsvLimits` they were read with and survive a write and a second read
-  unchanged, that error locations are valid, and that tighter limits only ever
-  reject. It found no bug, so behavior and the version are unchanged.
-- An agent skill for coding assistants in `skills/reliakit`
-  (`npx skills add satyakwok/reliakit`): which crate to pick, the versions to
-  use, reference examples, and `scripts/check_reliakit.py`, a checker for common
-  misuse. A CI job builds and runs every Rust example in the references against
-  the workspace crates (examples that need tokio are skipped) and requires the
-  checker to report no errors on them.
-
 ### Changed
 
-- `reliakit-json` is now 1.2.0, for `PushStreamer` above. Its description
-  mentions incremental parsing for LLM streaming, and the keyword
-  `deterministic` is replaced by `llm`.
+- `reliakit-json`: the crate description mentions incremental parsing for LLM
+  streaming, and the keyword `deterministic` is replaced by `llm`.
 
 ### Fixed
 
@@ -56,14 +69,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   again. The test modules in `lib.rs`, `encode.rs` and `decode.rs` now import
   `Vec` and `vec!` from `alloc`. CI runs this configuration. Library code is
   unchanged.
-- `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
-  `reliakit-validate`: the tests build and pass with `--no-default-features
-  --features alloc`. The test modules of `BoundedMap`, `BoundedSet` and
-  `BoundedVec` import `vec!`, and those of `primitives` `net` and `text` import
-  `String` and `ToString`, from `alloc`. The `primitives` examples now require
-  the `std` feature they need (they declared `alloc`). CI runs this
-  configuration next to `reliakit-json`. Library code is unchanged.
-
 ## reliakit-ratelimit 1.1.0 - 2026-12-13
 
 ### Added
