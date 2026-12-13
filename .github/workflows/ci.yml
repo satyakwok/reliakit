@@ -63,9 +63,14 @@ jobs:
       # The all-features run builds the tests with `std`, so a test module that
       # relies on the std prelude (`Vec`, `vec!`) would still compile there.
       # Running the suite without default features keeps the no_std test build
-      # working.
-      - name: Test reliakit-json (no default features)
-        run: cargo test -p reliakit-json --no-default-features --locked
+      # working. Collections, primitives, secret and validate run with only
+      # `alloc`: their tests and doctests use types that need it.
+      - name: Test without default features
+        run: |
+          cargo test -p reliakit-json --no-default-features --locked
+          for pkg in reliakit-collections reliakit-primitives reliakit-secret reliakit-validate; do
+            cargo test -p "$pkg" --no-default-features --features alloc --locked
+          done
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

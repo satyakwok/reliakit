@@ -157,6 +157,7 @@ impl TryFrom<&str> for Cidr {
 mod tests {
     use super::Cidr;
     use crate::PrimitiveErrorKind;
+    use alloc::string::ToString;
     use core::net::IpAddr;
 
     fn ip(s: &str) -> IpAddr {

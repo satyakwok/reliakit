@@ -1095,6 +1095,7 @@ impl From<Hostname> for String {
 mod tests {
     use super::{Base32, Base64, Email, HexString, Hostname, HttpUrl, Identifier, Slug};
     use crate::{PrimitiveError, PrimitiveErrorKind};
+    use alloc::string::{String, ToString};
 
     // Slug
     #[test]

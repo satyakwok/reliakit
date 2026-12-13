@@ -23,6 +23,13 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   again. The test modules in `lib.rs`, `encode.rs` and `decode.rs` now import
   `Vec` and `vec!` from `alloc`. CI runs this configuration. Library code is
   unchanged.
+- `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
+  `reliakit-validate`: the tests build and pass with `--no-default-features
+  --features alloc`. The test modules of `BoundedMap`, `BoundedSet` and
+  `BoundedVec` import `vec!`, and those of `primitives` `net` and `text` import
+  `String` and `ToString`, from `alloc`. The `primitives` examples now require
+  the `std` feature they need (they declared `alloc`). CI runs this
+  configuration next to `reliakit-json`. Library code is unchanged.
 
 ## reliakit-ratelimit 1.1.0 - 2026-12-13
 

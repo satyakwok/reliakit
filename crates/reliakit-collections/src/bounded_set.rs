@@ -210,6 +210,7 @@ impl<T, const MIN: usize, const MAX: usize> From<BoundedSet<T, MIN, MAX>> for Ve
 mod tests {
     use super::BoundedSet;
     use crate::CollectionError;
+    use alloc::vec;
 
     fn set_5() -> BoundedSet<i32, 0, 5> {
         BoundedSet::new(alloc::vec![1, 2, 3]).unwrap()
