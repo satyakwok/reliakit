@@ -35,5 +35,9 @@ reliakit-validate = { path = "../reliakit-validate", version = "1", optional = t
 name = "json_basic"
 path = "examples/basic.rs"
 
+[[example]]
+name = "json_push_stream"
+path = "examples/push_stream.rs"
+
 [lints]
 workspace = true
