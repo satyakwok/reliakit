@@ -13,6 +13,17 @@ reliakit. The six rules below are the same ones published in the repository's
 5. For untrusted input, use the limit-aware APIs: JsonLimits in reliakit-json, the _with_limits functions in reliakit-csv and reliakit-codec.
 6. For no_std, set default-features = false and enable the alloc feature where the crate has one.
 
+## Agent skill
+
+The repository ships an agent skill in
+[`skills/reliakit`](https://github.com/satyakwok/reliakit/tree/main/skills/reliakit):
+which crate to pick, tested examples, and a checker for common mistakes.
+Install it with:
+
+```sh
+npx skills add satyakwok/reliakit
+```
+
 ## Machine-readable entry points
 
 - [`llms.txt`](llms.txt): a short index of this site with one line per page.

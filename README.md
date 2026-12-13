@@ -357,6 +357,16 @@ supported Rust version is **1.85**.
 
 <!-- ANCHOR_END: install -->
 
+## Agent skill
+
+For coding agents that support skills, reliakit ships one in
+[`skills/reliakit`](skills/reliakit). It tells the agent which crate fits the
+task, gives tested examples, and includes a checker for common mistakes:
+
+```sh
+npx skills add satyakwok/reliakit
+```
+
 ## Crate overview
 
 | Crate | Purpose | Use when | Status |

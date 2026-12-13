@@ -2,7 +2,7 @@
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Reliakit",
   "description": "Zero-dependency, no_std-friendly Rust crates for reliable software: validated primitives, redacted secrets, bounded collections, strict JSON and CSV, deterministic encoding, content-defined chunking, and runtime-agnostic resilience.",
-  "excludeFolders": ["docs/rfcs", "docs/book", "benches", "assets", ".github"],
+  "excludeFolders": ["docs/rfcs", "docs/book", "benches", "assets", ".github", "skills"],
   "excludeFiles": [
     "CHANGELOG.md",
     "CONTRIBUTING.md",
