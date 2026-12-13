@@ -257,7 +257,11 @@ total item count of one decode (`max_total_items`). A prefix over a limit fails
 with `CodecErrorKind::LimitExceeded` before anything is allocated or iterated. Start
 from `DecodeLimits::new()`, `conservative()`, or `permissive()` and adjust with
 the `with_*` builders. The
-helpers without limits behave as before.
+helpers without limits enforce no `DecodeLimits`, with one exception: a `Vec`
+whose items consume no input (such as `Vec<[u8; 0]>`) can declare `u32::MAX`
+items in four bytes, so one decode without limits accepts at most 1,048,576 such
+items in total and then fails with `LimitExceeded`. Input that decodes under the
+default limits always decodes without them.
 
 A declared count never reserves memory by itself. A byte buffer longer than the
 unread input fails before anything is reserved, a streaming source is read in

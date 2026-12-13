@@ -44,6 +44,59 @@ pub trait DecodeSource {
         let _ = len;
         Ok(())
     }
+
+    /// Admits a declared `Vec` item count before the items are decoded.
+    ///
+    /// Internal to this crate, like [`settle_items`](Self::settle_items): the
+    /// token type cannot be named outside it, so neither method can be called
+    /// or overridden elsewhere. Returns `Err(most)` when the source refuses
+    /// `len`, where `most` is the largest count it would have admitted. The
+    /// default admits every count. [`SliceReader`] bounds the items that
+    /// consume no input; see its docs.
+    #[doc(hidden)]
+    fn admit_items(&mut self, token: internal::Internal, len: usize) -> Result<(), usize> {
+        let _ = (token, len);
+        Ok(())
+    }
+
+    /// Settles an admitted `Vec` of `len` items after they decoded, given
+    /// [`remaining_len`](Self::remaining_len) as it was before the first item.
+    ///
+    /// Internal to this crate; see [`admit_items`](Self::admit_items). The
+    /// default accepts every `Vec`.
+    #[doc(hidden)]
+    fn settle_items(
+        &mut self,
+        token: internal::Internal,
+        start: Option<usize>,
+        len: usize,
+    ) -> Result<(), CodecError> {
+        let _ = (token, start, len);
+        Ok(())
+    }
+}
+
+/// Holds the token that keeps [`DecodeSource::admit_items`] and
+/// [`DecodeSource::settle_items`] internal.
+/// The module is private, so code outside this crate cannot name the token,
+/// and its field is crate-private, so it cannot be built elsewhere either.
+pub(crate) mod internal {
+    /// Unnameable token for crate-internal trait methods.
+    #[derive(Debug, Clone, Copy)]
+    pub struct Internal(pub(crate) ());
+}
+
+/// How many `Vec` items that consume no input one [`SliceReader`] accepts, such
+/// as the items of a `Vec<[u8; 0]>`.
+///
+/// It equals [`DecodeLimits::new`]'s `max_total_items`, so input that decodes
+/// under the default limits never reaches it.
+pub(crate) const UNBACKED_ITEM_BUDGET: usize = DecodeLimits::new().max_total_items();
+
+/// Error for more `Vec` items that consume no input than a [`SliceReader`]
+/// accepts.
+pub(crate) const fn unbacked_items_exceeded() -> CodecError {
+    CodecError::limit_exceeded("too many collection items that consume no input")
 }
 
 /// Trait for strict canonical binary decoding.
@@ -113,16 +166,36 @@ fn initial_capacity(len: usize, item_size: usize, remaining: Option<usize>) -> u
 }
 
 /// Decode source backed by an immutable byte slice.
+///
+/// `SliceReader` enforces no [`DecodeLimits`], with one exception that keeps
+/// decoding time bounded by the input. A `Vec` item that consumes no input
+/// (for example an item of a `Vec<[u8; 0]>`, or of a handwritten type whose
+/// encoding is empty) is cheap to declare: four bytes can declare `u32::MAX` of
+/// them. Across everything decoded from one reader, at most `1_048_576` such
+/// items are accepted, the default [`DecodeLimits::max_total_items`]. Past
+/// that, decoding fails with
+/// [`CodecErrorKind::LimitExceeded`](crate::CodecErrorKind::LimitExceeded).
+/// A count that cannot fit in the unread input and what is left of that
+/// budget stops after that many items, so it costs no more than they do and
+/// fails as before if it runs past the end of the input. Items that consume
+/// input are not counted, and input that decodes under the default limits
+/// never reaches this bound.
 #[derive(Debug, Clone)]
 pub struct SliceReader<'a> {
     input: &'a [u8],
     offset: usize,
+    /// `Vec` items that consume no input still accepted.
+    unbacked_items: usize,
 }
 
 impl<'a> SliceReader<'a> {
     /// Creates a new reader over `input`.
     pub const fn new(input: &'a [u8]) -> Self {
-        Self { input, offset: 0 }
+        Self {
+            input,
+            offset: 0,
+            unbacked_items: UNBACKED_ITEM_BUDGET,
+        }
     }
 
     /// Returns the number of unread bytes.
@@ -154,6 +227,32 @@ impl DecodeSource for SliceReader<'_> {
 
     fn remaining_len(&self) -> Option<usize> {
         Some(self.remaining())
+    }
+
+    fn admit_items(&mut self, token: internal::Internal, len: usize) -> Result<(), usize> {
+        let _ = token;
+        // Each item that consumes input takes at least one unread byte, so a
+        // count past this needs more input-free items than the budget allows.
+        let most = self.remaining().saturating_add(self.unbacked_items);
+        if len > most { Err(most) } else { Ok(()) }
+    }
+
+    fn settle_items(
+        &mut self,
+        token: internal::Internal,
+        start: Option<usize>,
+        len: usize,
+    ) -> Result<(), CodecError> {
+        let _ = token;
+        // Items not backed by a consumed byte. Nested collections settled
+        // their own items while this one decoded.
+        let consumed = start.unwrap_or(0).saturating_sub(self.remaining());
+        let unbacked = len.saturating_sub(consumed);
+        self.unbacked_items = self
+            .unbacked_items
+            .checked_sub(unbacked)
+            .ok_or_else(unbacked_items_exceeded)?;
+        Ok(())
     }
 }
 

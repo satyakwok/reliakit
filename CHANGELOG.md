@@ -30,6 +30,7 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 - `reliakit-json` is now 1.1.0. The release carries the streaming parser above
   and the faster parser below.
 - `reliakit-ratelimit` is now 1.1.0, for `RateLimiter::try_new` above.
+- `reliakit-codec` is now 1.2.1, for the fix below.
 - `reliakit-json`: `parse`, `parse_str`, `parse_with_limits` and `Streamer` are
   faster. Every input gives the same result as before: the same `JsonValue`
   for valid input, and the same error kind, offset, line, column and JSON path
@@ -60,6 +61,21 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   again. The test modules in `lib.rs`, `encode.rs` and `decode.rs` now import
   `Vec` and `vec!` from `alloc`. CI runs this configuration. Library code is
   unchanged.
+- `reliakit-codec`: decoding a `Vec` whose items consume no input, such as
+  `Vec<[u8; 0]>` or a handwritten type with an empty encoding, no longer runs
+  for as many items as the length prefix declares when no `DecodeLimits` are
+  used. Four bytes could declare `u32::MAX` items, and with a decoder the
+  optimizer cannot fold away that took about 4 s in a release build and minutes
+  in a debug build. A `SliceReader`, which `decode_from_slice` and
+  `decode_from_slice_exact` use, now accepts at most 1,048,576 such items in
+  total (the default `DecodeLimits::max_total_items`) and then fails with
+  `CodecErrorKind::LimitExceeded`. A count that cannot fit in the unread
+  input and that budget stops after that many items. Items that consume input
+  are not counted: a `Vec` of them decodes, or fails with the same error, as
+  before. Encoded bytes are unchanged, input that decodes under the default
+  limits still decodes without them, and the `*_with_limits` helpers and
+  `LimitedReader` are unchanged. Decoding speed is unchanged within benchmark
+  noise.
 
 ## reliakit-codec 1.2.0 - 2026-12-13
 
