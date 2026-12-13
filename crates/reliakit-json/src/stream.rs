@@ -5,15 +5,14 @@
 //! decoded eagerly so duplicates can be rejected exactly like `parse`;
 //! memory is therefore bounded by `JsonLimits`, not constant.
 
-use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use crate::error::{JsonError, JsonErrorKind, JsonLimitKind, JsonPathSegment};
+use crate::error::{JsonError, JsonErrorKind, JsonLimitKind};
 use crate::limits::JsonLimits;
 use crate::number::JsonNumber;
-use crate::parse::{self, Parser};
+use crate::parse::{self, KeySet, Parser, PathStep};
 use crate::value::JsonValue;
 
 /// One step of a streamed JSON document, produced by [`Streamer::next_event`].
@@ -161,10 +160,11 @@ impl Expecting {
 /// while advancing event by event via [`Streamer::next_event`].
 pub struct Streamer<'a> {
     parser: Parser<'a>,
-    seen_keys: Vec<BTreeSet<String>>,
-    /// The key whose value has not started yet. It becomes a path segment
-    /// when the value starts, the same point at which `parse` records it.
-    pending_key: Option<String>,
+    seen_keys: Vec<KeySet<'a>>,
+    /// The text range of the key whose value has not started yet. It becomes
+    /// a path step when the value starts, the same point at which `parse`
+    /// records it.
+    pending_key: Option<Range<usize>>,
     state: State,
     /// Open containers. The count is only used for arrays (items so far).
     containers: Vec<(Container, usize)>,
@@ -248,11 +248,11 @@ impl<'a> Streamer<'a> {
                 if *items >= self.parser.limits().max_array_items() {
                     return Err(self.parser.limit(JsonLimitKind::ArrayItems));
                 }
-                self.parser.push_path(JsonPathSegment::Index(*items));
+                self.parser.push_path(PathStep::Index(*items));
             }
             Some((Container::Obj, _)) => {
                 let key = self.pending_key.take().unwrap_or_default();
-                self.parser.push_path(JsonPathSegment::Key(key));
+                self.parser.push_path(PathStep::Key(key));
             }
             // The root value has no segment.
             None => {}
@@ -380,7 +380,8 @@ impl<'a> Streamer<'a> {
         }
         self.parser.bump();
         self.containers.push((Container::Obj, 0));
-        self.seen_keys.push(BTreeSet::new());
+        let keys = self.parser.take_key_set();
+        self.seen_keys.push(keys);
         self.state = State::AfterObjOpen;
         Ok(JsonEvent::ObjectStart(pos))
     }
@@ -389,36 +390,31 @@ impl<'a> Streamer<'a> {
         let pos = self.parser.position();
         self.parser.bump();
         self.containers.pop();
-        self.seen_keys.pop();
+        if let Some(keys) = self.seen_keys.pop() {
+            self.parser.release_key_set(keys);
+        }
         self.finish_value();
         Ok(JsonEvent::ObjectEnd(pos))
     }
 
     fn on_key(&mut self) -> Result<JsonEvent<'a>, JsonError> {
         let pos = self.parser.position();
-        let line = self.parser.line();
-        let column = self.parser.column();
 
-        let key = self.parser.parse_string(
-            self.parser.limits().max_key_bytes(),
-            JsonLimitKind::KeyBytes,
-        )?;
+        let (key, text, entry) = self.parser.parse_key()?;
 
         // A key is only read inside an object, which always has a key set.
         // Report a broken invariant as an error, never as a panic.
         let Some(seen) = self.seen_keys.last_mut() else {
             return Err(self.parser.error(JsonErrorKind::UnexpectedByte));
         };
-        if !seen.insert(key.clone()) {
-            return Err(self
-                .parser
-                .error_at(JsonErrorKind::DuplicateKey, pos, line, column));
+        if !seen.insert(entry) {
+            return Err(self.parser.error_at(JsonErrorKind::DuplicateKey, pos));
         }
         if seen.len() > self.parser.limits().max_object_members() {
             return Err(self.parser.limit(JsonLimitKind::ObjectMembers));
         }
 
-        self.pending_key = Some(key.clone());
+        self.pending_key = Some(text);
         self.state = State::AfterKey;
         Ok(JsonEvent::Key(key))
     }

@@ -1,14 +1,18 @@
 # Configuration for the `typos` spell-checker CI job.
 #
 # The allowlisted words below are deliberate test fixtures, not misspellings:
-#   - `tru`: truncated JSON literals used to test that the parser rejects
-#     incomplete tokens (e.g. `b"tru"`).
+#   - `tru`, `fals`: truncated JSON literals used to test that the parser
+#     rejects incomplete tokens (e.g. `b"tru"`).
 #   - `fo`:  Base32-decoded ASCII shown in the encoding tests (e.g. `// "fo"`).
+#   - `caf`: `café`, the word "café" written with a JSON escape.
 [default.extend-words]
 tru = "tru"
+fals = "fals"
 fo = "fo"
+caf = "caf"
 
 # Translated docs are not English prose, so the English dictionary would flag
 # them. Exclude any `*.id.md` (Bahasa Indonesia) file.
+# `frozen_behavior.txt` is generated and full of hex hashes.
 [files]
-extend-exclude = ["*.id.md"]
+extend-exclude = ["*.id.md", "crates/reliakit-json/tests/frozen_behavior.txt"]

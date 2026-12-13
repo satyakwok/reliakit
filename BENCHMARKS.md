@@ -12,13 +12,27 @@ cargo bench -p reliakit-benches
 ```
 
 The harness grows its iteration count until a run clears a ~300 ms floor, then
-reports nanoseconds per operation and throughput over the working set.
+reports nanoseconds per operation and throughput over the working set. Pass a
+filter to run only the workloads whose label contains it:
+
+```sh
+cargo bench -p reliakit-benches -- json
+```
+
+The large JSON workloads parse with `JsonLimits::permissive()`, so the shape of
+the document, not a default limit, decides what is measured.
 
 ## What is measured
 
 | Workload | What it does |
 |---|---|
 | `json::parse` | Parse a ~11 KB JSON document (200 records) into a `JsonValue` |
+| `json::parse mixed 1MiB` | Parse ~1 MiB of records: nested objects and arrays, escaped and multi-byte strings, numbers, literals |
+| `json::parse long strings 1MiB` | Parse 64 strings of 16 KiB each, with rare escapes and multi-byte scalars |
+| `json::parse numbers 1MiB` | Parse an array of ~1 MiB of integers, decimals and exponents |
+| `json::parse small objects` | Parse 10,000 objects with 10 short keys each |
+| `json::parse wide object 50k` | Parse one object with 50,000 distinct keys |
+| `json::stream mixed 1MiB` | Pull every event from the mixed document with `Streamer`, decoding nothing |
 | `codec::encode_to_vec` | Encode 500 `(u64, String)` records to canonical bytes |
 | `codec::decode_from_slice` | Decode those canonical bytes back into the records |
 | `codec::encode Vec<u8> 1MiB` | Encode a 1 MiB byte vector |
@@ -49,6 +63,20 @@ codec::decode String 1MiB           117174.7 ns/op      8534.3 MiB/s
 Byte containers are encoded and decoded in bulk since `reliakit-codec` 1.2.
 Before that, on the same host, the four `Vec<u8>` and `Vec<[u8;32]>` workloads
 ran at 104.1, 123.5, 104.2 and 87.9 MiB/s.
+
+`reliakit-json` 1.1 parses faster with the same results. Median of three runs,
+interleaved with the 1.0 parser on the same busy host, so compare the columns
+with each other rather than with the figures above:
+
+| Workload | 1.0 | 1.1 |
+|---|---:|---:|
+| `json::parse` | 29.0 MiB/s | 58.4 MiB/s |
+| `json::parse mixed 1MiB` | 20.5 MiB/s | 29.4 MiB/s |
+| `json::parse long strings 1MiB` | 51.7 MiB/s | 162.0 MiB/s |
+| `json::parse numbers 1MiB` | 52.6 MiB/s | 55.7 MiB/s |
+| `json::parse small objects` | 17.5 MiB/s | 19.6 MiB/s |
+| `json::parse wide object 50k` | 10.7 MiB/s | 23.0 MiB/s |
+| `json::stream mixed 1MiB` | 43.0 MiB/s | 68.6 MiB/s |
 
 ## Why no criterion
 
