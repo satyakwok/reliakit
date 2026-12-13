@@ -16,6 +16,12 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `CsvLimits` they were read with and survive a write and a second read
   unchanged, that error locations are valid, and that tighter limits only ever
   reject. It found no bug, so behavior and the version are unchanged.
+- An agent skill for coding assistants in `skills/reliakit`
+  (`npx skills add satyakwok/reliakit`): which crate to pick, the versions to
+  use, reference examples, and `scripts/check_reliakit.py`, a checker for common
+  misuse. A CI job builds and runs every Rust example in the references against
+  the workspace crates (examples that need tokio are skipped) and requires the
+  checker to report no errors on them.
 
 ### Fixed
 

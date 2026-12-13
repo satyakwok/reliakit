@@ -365,6 +365,17 @@ supported Rust version adalah **1.85**.
 
 <!-- ANCHOR_END: install -->
 
+## Agent skill
+
+Untuk coding agent yang mendukung skill, reliakit menyediakan satu skill di
+[`skills/reliakit`](skills/reliakit). Skill ini memberi tahu agent crate mana
+yang cocok untuk tugasnya, berisi contoh yang sudah diuji, dan menyertakan
+checker untuk kesalahan umum:
+
+```sh
+npx skills add satyakwok/reliakit
+```
+
 ## Ringkasan crate
 
 | Crate | Tujuan | Pakai saat | Status |
