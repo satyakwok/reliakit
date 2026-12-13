@@ -652,6 +652,18 @@ impl PushStreamer {
         self.inspected
     }
 
+    /// Bytes fed and not yet parsed, for the memory test.
+    #[cfg(test)]
+    pub(crate) fn unparsed(&self) -> usize {
+        self.buf.len().saturating_sub(self.pos)
+    }
+
+    /// Bytes held in the buffer, parsed or not, for the memory test.
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> usize {
+        self.buf.len()
+    }
+
     /// Walks down the snapshot tree, for the linear-time test.
     #[cfg(test)]
     pub(crate) fn walks(&self) -> usize {

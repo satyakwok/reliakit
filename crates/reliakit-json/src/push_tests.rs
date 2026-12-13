@@ -737,6 +737,31 @@ fn walls_the_oracle_does_not_model() {
                 "$",
             ),
         ),
+        // A misplaced character cut by the size wall: classifying it needs
+        // the byte beyond the limit.
+        (
+            "[\u{e9}]".as_bytes(),
+            JsonLimits::default().with_max_input_bytes(2),
+            failure(
+                JsonErrorKind::LimitExceeded(JsonLimitKind::InputBytes),
+                2,
+                1,
+                3,
+                "$",
+            ),
+        ),
+        // A string running into the size wall.
+        (
+            b"\"abcdef\"",
+            JsonLimits::default().with_max_input_bytes(3),
+            failure(
+                JsonErrorKind::LimitExceeded(JsonLimitKind::InputBytes),
+                3,
+                1,
+                4,
+                "$",
+            ),
+        ),
     ];
     for (input, limits, expected) in cases {
         for run in every_chunking(input, *limits) {
@@ -748,6 +773,39 @@ fn walls_the_oracle_does_not_model() {
             );
         }
         check(input, *limits);
+    }
+}
+
+#[test]
+fn misplaced_valid_character_before_invalid_utf8_is_unexpected_byte() {
+    // The blamed character is valid; the invalid byte after it is not read.
+    let input = b"[\xC3\xA9\xFF]";
+    for run in every_chunking(input, JsonLimits::default()) {
+        assert_eq!(
+            run.result,
+            Err(failure(JsonErrorKind::UnexpectedByte, 1, 1, 2, "$[0]"))
+        );
+    }
+    check(input, JsonLimits::default());
+}
+
+#[test]
+fn truncated_character_in_a_string_fails_before_finish() {
+    // The quote after a lead byte decides it: no need to wait for finish.
+    for chunks in [&[&b"\"a\xC3"[..], b"\""][..], &[b"\"a\xC3\""]] {
+        let mut s = PushStreamer::new(JsonLimits::default());
+        for chunk in chunks {
+            s.feed(chunk).unwrap();
+        }
+        let err = s.next_event().unwrap_err();
+        assert_eq!(
+            Failure::from(&err),
+            failure(JsonErrorKind::InvalidUtf8, 2, 1, 3, "$")
+        );
+        assert_eq!(
+            err,
+            parse_with_limits(b"\"a\xC3\"", JsonLimits::default()).unwrap_err()
+        );
     }
 }
 
@@ -983,13 +1041,6 @@ fn one_byte_at_a_time_is_linear() {
     );
 }
 
-/// The buffered byte count, read from the `Debug` output.
-fn buffered(s: &PushStreamer) -> usize {
-    let debug = format!("{s:?}");
-    let rest = &debug[debug.find("buffered: ").unwrap() + "buffered: ".len()..];
-    rest[..rest.find(',').unwrap()].parse().unwrap()
-}
-
 #[test]
 fn parsed_bytes_are_dropped() {
     // 1 MiB of array items, fed 10 bytes at a time and drained each time:
@@ -1004,10 +1055,34 @@ fn parsed_bytes_are_dropped() {
     let chunk = b"12345678, ";
     for _ in 0..(1 << 20) / chunk.len() {
         s.feed(chunk).unwrap();
-        peak = peak.max(buffered(&s));
+        peak = peak.max(s.held());
         while s.next_event().unwrap() != PushEvent::NeedMoreData {}
     }
     assert!(peak <= 4 * chunk.len(), "peak buffer {peak}");
+}
+
+#[test]
+fn partly_parsed_buffer_is_compacted() {
+    // The caller stops pulling with a few bytes left, so every feed finds a
+    // parsed head and an unparsed tail in the buffer.
+    let limits = JsonLimits::default()
+        .with_max_input_bytes(4 << 20)
+        .with_max_array_items(1 << 20)
+        .with_max_total_nodes(1 << 20);
+    let mut s = PushStreamer::new(limits);
+    s.feed(b"[").unwrap();
+    let chunk = b"11, 22, 33, ";
+    let mut peak = 0;
+    for _ in 0..10_000 {
+        s.feed(chunk).unwrap();
+        peak = peak.max(s.held());
+        while s.unparsed() > 4 {
+            assert_ne!(s.next_event().unwrap(), PushEvent::NeedMoreData);
+        }
+    }
+    // The unparsed tail is at most 4 bytes before a feed, so the buffer
+    // holds at most a chunk plus twice that.
+    assert!(peak <= chunk.len() + 8, "peak buffer {peak}");
 }
 
 #[test]
