@@ -10,12 +10,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Added
 
-- `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
-  PRNG) over random text, corrupted documents, random records and typed rows.
-  It checks that reading never panics, that accepted records stay within the
-  `CsvLimits` they were read with and survive a write and a second read
-  unchanged, that error locations are valid, and that tighter limits only ever
-  reject. It found no bug, so behavior and the version are unchanged.
 - An agent skill for coding assistants in `skills/reliakit`
   (`npx skills add satyakwok/reliakit`): which crate to pick, the versions to
   use, reference examples, and `scripts/check_reliakit.py`, a checker for common
@@ -32,6 +26,23 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `String` and `ToString`, from `alloc`. The `primitives` examples now require
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
+
+## reliakit-csv 1.0.1 - 2026-12-14
+
+### Added
+
+- `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
+  PRNG) over random text, corrupted documents, random records and typed rows.
+  It checks that reading never panics, that accepted records stay within the
+  `CsvLimits` they were read with and survive a write and a second read
+  unchanged, that error locations are valid, and that tighter limits only ever
+  reject. It found no bug; behavior is unchanged.
+
+### Changed
+
+- `reliakit-csv`: the README's status section says the crate is published at
+  `1.0` (it still said pre-1.0), and the README and docs use plain
+  punctuation. Code is only reformatted; behavior is unchanged.
 
 ## reliakit-json 1.2.0 - 2026-12-14
 
