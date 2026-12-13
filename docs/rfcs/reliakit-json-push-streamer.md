@@ -1,0 +1,869 @@
+# RFC: incremental push parsing in reliakit-json
+
+Status: Draft (not implemented). Decisions 1 to 7, 11 and 13 of section 15
+accepted on 2026-12-13; 8, 9, 10 and 12 are still open. No tracking issue:
+the pull request that adds this RFC tracks it.
+
+## Summary
+
+Add `PushStreamer` to `reliakit-json`: a strict JSON parser that accepts its
+input in chunks of any size, keeps its state between chunks, and lets the
+caller read the document while it is still arriving, either as events or as a
+live `JsonValue` tree. Total work over a stream is linear in its length, also
+when the caller looks at the partial value after every chunk.
+
+The main user is code that consumes LLM output: tool-call arguments and
+structured output arrive as JSON in small pieces, often one long string (a
+file's content) a few bytes at a time. A truncated stream is treated as a valid
+prefix of a strict document, not as broken JSON to repair.
+
+`PushStreamer` gives the same events as `Streamer` and the same errors as
+`parse`, in any chunking, for every input that passes `parse`'s up-front checks
+(valid UTF-8, no byte-order mark, at most `max_input_bytes` long).
+Those three checks cannot run up front on a stream; they run when the scan
+reaches the offending byte. That is the only behavioral difference (section 7).
+
+This is additive and minor: version `1.2.0`. No existing public item changes.
+This RFC proposes the design only. Nothing is implemented until it is accepted.
+
+## Source this RFC is based on
+
+| | |
+|---|---|
+| Repository commit | `007d966` (`main`), crate version `1.1.0` |
+| Files read in full | `src/stream.rs`, `src/parse.rs`, `src/value.rs`, `src/error.rs`, `src/limits.rs`, `src/lib.rs`, `src/stream/differential_tests.rs`, `tests/frozen_behavior.rs`, `crates/reliakit-json/Cargo.toml`, the workspace `Cargo.toml` |
+| Also read | `src/number.rs`, `tests/frozen_behavior.txt` (format), `benches/serialization.rs`, `docs/rfcs/reliakit-chunk.md` (format) |
+
+`src/` at `007d966` differs from the published `1.1.0` only by test imports
+(`git diff reliakit-json-v1.1.0..HEAD`: five `use alloc::...` lines in test
+modules), so the published source and HEAD behave the same.
+
+Line numbers written as `parse.rs:L123` refer to commit `007d966`. Competitor
+sources were downloaded from crates.io into a directory outside the repository;
+see section 3 for versions and checksums.
+
+## 1. Purpose and users
+
+- Agents and tools that show or act on an LLM's tool call before it finishes:
+  render the file being written, validate arguments early, cancel early.
+- Structured output (an array of records) that should be processed record by
+  record.
+- Any producer that delivers JSON in pieces: sockets, pipes, chunked HTTP,
+  `no_std` devices reading a UART.
+
+It is not a fit when the whole document is available anyway (`parse` is
+faster and simpler), or when the input is not JSON and needs repair (comments,
+single quotes, missing commas): `PushStreamer` rejects it exactly like
+`parse`.
+
+## 2. The brief checked against HEAD
+
+Every claim in the brief was checked. These hold as written: `Streamer<'a>`
+borrows the whole input (`stream.rs:L161-190`), runs `validate_input` up front
+(`stream.rs:L182`), and its tokens borrow the input (`stream.rs:L54-82`);
+`JsonErrorKind` and `JsonLimitKind` are `#[non_exhaustive]`; `JsonObject` keeps
+members in insertion order with no way to mutate a member (`value.rs:L99-158`);
+`parse(b"")` fails with `UnexpectedEof` at offset 0.
+
+Differences and details the brief does not mention:
+
+1. `line_column` (`parse.rs:L72-84`) rescans from offset 0, but only when an
+   error is built (`parse.rs:L230-233`), not during the scan.
+2. `validate_input` (`parse.rs:L42-70`) checks, in this order: size, UTF-8,
+   BOM. A size error is reported at offset 0, line 1, column 1 with an empty
+   path, not at the byte that crosses the limit. A BOM is reported as
+   `InvalidUtf8` at offset 0. Because these run first, `parse` reports
+   `InvalidUtf8` even when an earlier grammar error exists (verified:
+   `[1,]` followed by `0xFF` gives `InvalidUtf8` at 4).
+3. Limits at a value position are checked before the value's first byte is
+   looked at, even at the end of input (`parse.rs:L277-309`,
+   `stream.rs:L231-268`). So `parse` of an empty input with
+   `max_total_nodes(0)` gives `LimitExceeded(TotalNodes)` at 0, not
+   `UnexpectedEof`. "Empty input gives `UnexpectedEof` at 0" holds for every
+   limit profile that allows one node.
+4. After a high surrogate, the end of input gives `LoneSurrogate`, not
+   `UnexpectedEof` (`parse.rs:L535-541`; verified: an input of `"` then a
+   high-surrogate escape gives `LoneSurrogate` at 7). `finish()` must
+   reproduce that.
+5. A string or key limit is reported after the scalar (or escape) that holds
+   the first byte over the limit, not at the string's start
+   (`parse.rs:L448-458`, `L484-486`).
+6. `KeySet` (`parse.rs:L95-127`) is already `pub(super)` and generic over a
+   lifetime, so it is reusable with owned keys (`KeySet<'static>`).
+   `hex_value` (`parse.rs:L631-638`) is private and needs `pub(super)`.
+7. `tests/frozen_behavior.txt` stores outcomes, not inputs. The inputs are
+   generated in `tests/frozen_behavior.rs` and all pass through one function,
+   `summary` (`frozen_behavior.rs:L109-122`). Section 12 proposes how to run
+   the push checks over them.
+8. The case lists in `src/stream/differential_tests.rs` (`VALID`, `INVALID`,
+   `tight_limits`) are private to that test module.
+9. Defaults matter for the tests: `max_input_bytes` is 1 MiB and
+   `max_string_bytes` 256 KiB (`limits.rs:L33-44`), so the 1 MiB string test
+   needs explicit limits.
+10. Of the two existing examples, `basic.rs` is registered in `Cargo.toml` as
+    `json_basic`; `stream.rs` is not registered (Cargo discovers it as
+    `stream`). Section 14 proposes registering the new one like `json_basic`.
+11. `parse.rs` itself has panicking paths (`expect` at L462, L548, L552, L593,
+    L603, L622, and slice indexing). `PushStreamer` does not call them.
+12. The jsonrepair-rs claim holds: its README says the reader API buffers
+    input and waits for EOF (`README.md:L57-58`, `L236-239`), and the code
+    reads to the end (`src/lib.rs:L248`, `L259`).
+
+## 3. Existing work
+
+Four crates were read from their published `.crate` files and then run (see
+"Verification done for this RFC"):
+
+| Crate | Version | sha256 of the `.crate` (prefix) |
+|---|---|---|
+| `partial-json-fixer` | 0.5.5 | `f084e464d667` |
+| `jsonrepair-rs` | 0.2.7 | `14bd602a32b4` |
+| `stream-rs` | 0.1.0 | `4f90dcb675f2` |
+| `json-stream-parser` | 0.1.5 | `2327efb493c4` |
+
+| | State between chunks | Cost when the partial value is read after every chunk | Strict or repairing | Runtime dependencies | `no_std` |
+|---|---|---|---|---|---|
+| partial-json-fixer | None: functions over the whole text | O(n) per read, O(n^2/c) per stream for chunk size c | Repairing, lenient | none | no |
+| jsonrepair-rs | None: functions over the whole text | O(n) per read, O(n^2/c) per stream | Repairing; a strict mode rejects truncated input | none by default; `serde` feature: serde, serde_json | no |
+| stream-rs | Yes, per byte | O(n), but it exposes no partial value | Neither: a non-validating splitter | none by default; `stream` feature: futures-core | yes |
+| json-stream-parser | Yes, per `char` | O(n * key length) for strings inside objects | Lenient | serde_json | no |
+
+Details, with sources:
+
+**partial-json-fixer 0.5.5.** `fix_json(partial_json: &str) -> String`
+(`src/lib.rs:L26`) walks the whole text on every call (`L33`);
+`fix_json_parse(&str)` (`L13`) tokenizes and parses it. Nothing is kept
+between calls, so a caller that wants the value after each chunk passes the
+whole buffer each time. The crate describes itself as "very lenient"
+(`src/lib.rs:L1-6`): verified, `[1,,2` becomes `[1]` and `{a:1}` becomes
+`{null: 1}`. No runtime dependencies (`Cargo.toml:L53`; dev-dependencies
+criterion and serde_json, `L55-59`). It uses `std` (`src/lib.rs:L8`) and has no
+`no_std` attribute.
+
+**jsonrepair-rs 0.2.7.** `jsonrepair(input: &str)` (`src/lib.rs:L292`) and
+`jsonrepair_value(input: &str)` (`L339`) work on the whole text; the
+reader-to-writer API reads to EOF first (`L248`, `L259`; README `L57-58`,
+`L236-239`). It repairs by default. `RepairOptions::with_strict`
+(`src/lib.rs:L71`) rejects input that would need repair; verified: a truncated
+tool call is rejected in strict mode ("Strict mode rejected input that requires
+JSON repair"), so strict mode cannot show a partial value. Duplicate keys are
+kept in the output text (verified). Dependencies: none by default, `serde` and
+`serde_json` with the `serde` feature (`Cargo.toml:L42-47`, `L143-151`). It uses
+`std` (`src/parser/mod.rs:L1`, `std::io` in `src/lib.rs`).
+
+**stream-rs 0.1.0.** `JsonSplitter::feed` handles each byte once and keeps its
+state (`src/incremental_json.rs:L62-81`, `L117-121`, `L181-244`), so it is
+O(n). It finds the boundaries of complete top-level values; it does not check
+the grammar (`L10-21`) and does not expose a partial value: a value is emitted,
+as a lossy UTF-8 `String`, only when it is complete (`L246-252`). Strict mode
+only rejects a closing bracket at depth 0 (`L90-105`). Verified: `{,}` and
+`[1,,2]` are emitted as values, and a truncated tool call yields nothing. Its
+Anthropic accumulator appends `input_json_delta` text without parsing it
+(`src/accumulators/anthropic.rs:L129-140`). `#![no_std]` with `alloc`
+(`src/lib.rs:L43`). No runtime dependencies by default; the `stream` feature
+adds `futures-core` (`Cargo.toml:L54-57`, `L92-95`).
+
+**json-stream-parser 0.1.5.** `JsonStreamParser::add_char(char)`
+(`src/lib.rs:L643`) keeps state between calls and `get_result()` (`L662`)
+borrows the current value, so it is incremental. Each character of a string
+inside an object rebuilds the key and looks it up in the map (`L412-416`), so
+the cost per character grows with the key length. Its partial values differ
+from what this RFC proposes: a nested container is built on a separate stack
+and attached to its parent only when it closes (`L545-575`), so until then it
+shows as `null` (verified: `{"name":"write","args":null}` for a tool call
+inside `"args"`); a string in progress holds its raw escape text and is decoded
+with serde_json at the closing quote (`L7-9`, `L403-409`; verified). It is
+lenient: `t` followed by `e` is accepted as `true` (`L125`, the arm has no
+guard; verified), and a repeated key silently replaces the earlier one
+(verified). Depends on `serde_json` (`Cargo.toml:L51`); no `no_std`. The caller
+must decode UTF-8 into `char`s across chunk boundaries.
+
+What this RFC therefore claims, and does not claim:
+
+- Not claimed: being the only O(n) option. stream-rs and json-stream-parser
+  keep state between chunks.
+- Not claimed: being the only strict option. jsonrepair-rs has a strict mode,
+  but it rejects incomplete input.
+- Claimed, against these four crates: none is both strict (RFC 8259 grammar,
+  duplicate keys, limits) and able to expose the partial value, including
+  nested containers and decoded string prefixes, in O(n). `PushStreamer` is
+  designed to be both; the test plan (section 12) is what will show it.
+
+## 4. Public API
+
+```rust
+/// A strict JSON parser that takes its input in chunks.
+#[derive(Debug)]
+pub struct PushStreamer { /* private */ }
+
+impl PushStreamer {
+    /// A streamer that produces events only.
+    pub fn new(limits: JsonLimits) -> Self;
+
+    /// A streamer that also keeps a live `JsonValue` of the document so far.
+    pub fn with_snapshot(limits: JsonLimits) -> Self;
+
+    /// Appends bytes. Any number of calls, any split, empty chunks allowed.
+    pub fn feed(&mut self, chunk: &[u8]) -> Result<(), JsonError>;
+
+    /// Declares the end of input.
+    pub fn finish(&mut self) -> Result<(), JsonError>;
+
+    /// The next event, or `NeedMoreData`.
+    pub fn next_event(&mut self) -> Result<PushEvent, JsonError>;
+
+    /// Scans everything buffered without producing events. Returns
+    /// `NeedMoreData` or `Eof`.
+    pub fn advance(&mut self) -> Result<PushEvent, JsonError>;
+
+    /// The document as scanned so far. `None` without snapshot, or before
+    /// the root value starts.
+    pub fn snapshot(&self) -> Option<&JsonValue>;
+}
+
+/// One step of a pushed JSON document.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PushEvent {
+    ArrayStart(usize),
+    ArrayEnd(usize),
+    ObjectStart(usize),
+    ObjectEnd(usize),
+    Key(String),
+    String(String),
+    Number(JsonNumber),
+    Bool(bool),
+    Null,
+    /// The buffered bytes end before the next event; feed more or finish.
+    NeedMoreData,
+    /// The document is complete, `finish` was called, and only whitespace
+    /// followed. Repeats on further calls.
+    Eof,
+}
+```
+
+`JsonErrorKind` gains one variant:
+
+```rust
+/// `feed` was called after `finish`.
+FeedAfterFinish,
+```
+
+with the `Display` text "input fed after finish", in the style of the existing
+messages, followed by the usual " at byte N, line L, column C".
+
+Changes from the brief's API, each listed in section 15:
+
+- `with_snapshot` is a constructor instead of `with_snapshot(self, bool)`.
+  The builder could be called after bytes were scanned, which leaves a tree
+  that misses the start of the document. A constructor makes that state
+  impossible, as the repository's design rules ask.
+- `advance` is added. `feed` only buffers (section 5.1), so a caller that only
+  wants the snapshot needs a way to scan without allocating events.
+- `PushEvent` derives `Eq` as well, since `JsonNumber` is `Eq`.
+
+Events are owned and decoded. Offsets are absolute over all chunks, equal to
+what `Streamer` reports on the concatenated input. Strings and numbers carry no
+span, as in the brief; `Streamer`'s tokens have spans, but a span is of little
+use once the input is gone.
+
+## 5. Semantics
+
+### 5.1 Feeding, finishing, pulling
+
+`feed` appends bytes to an internal buffer and returns. It does not scan, so
+it never reports a grammar error. It returns an error only if the streamer has
+already failed (the latched error) or `finish` was called (`FeedAfterFinish`,
+section 7.5).
+
+`next_event` and `advance` scan. `next_event` scans until it has one event, or
+until the buffered bytes run out (`NeedMoreData`). `advance` scans until the
+buffer runs out or the document ends, updates the snapshot, and drops the
+events it passes.
+
+Why pull instead of scanning inside `feed`: scanning in `feed` needs a queue
+of events and errors between `feed` and the caller, whose size depends on the
+chunk. Pulling holds at most one event, matches `Streamer` and the repository's
+sans-IO style, and keeps the result independent of how calls are interleaved.
+
+The typical loops:
+
+```rust
+// Events.
+streamer.feed(chunk)?;
+loop {
+    match streamer.next_event()? {
+        PushEvent::NeedMoreData => break,
+        event => handle(event),
+    }
+}
+
+// Snapshot only.
+streamer.feed(chunk)?;
+streamer.advance()?;
+render(streamer.snapshot());
+```
+
+After the last chunk the caller calls `finish` and drains the same way; the
+loop then ends with `Eof` or an error, never `NeedMoreData`.
+
+**Determinism.** Leaving out `NeedMoreData`, the events and the error are a
+function of the concatenated bytes alone. Chunk boundaries and the order of
+`feed`, `next_event` and `advance` calls do not change them. The test plan
+checks this.
+
+### 5.2 Events
+
+For an input with no wall (section 7.1) the events are exactly `Streamer`'s,
+mapped: `JsonEvent::String(token)` becomes `PushEvent::String` of
+`decode_string(token)`, `Number(token)` becomes `Number(decode_number(token))`,
+the rest map one to one. `NeedMoreData` is new.
+
+An event is returned only once it is final. A number needs the byte after it
+or `finish` (`12` may become `123`), so a root number arrives only after
+`finish`. After the root value, `next_event` returns `NeedMoreData` until
+`finish`, because trailing bytes could still arrive and turn the result into
+`TrailingData`; only then does it return `Eof`. A caller that wants to stop at
+the closing bracket can count container events.
+
+### 5.3 Snapshot
+
+With `with_snapshot`, the streamer keeps `Option<JsonValue>` and updates it
+in place as it scans; `snapshot()` borrows it, with no copy.
+
+- `None` until the root value starts.
+- Arrays and objects appear when their opening bracket is scanned and grow as
+  members complete.
+- A key is inserted when its value starts, never before. So a key whose value
+  is a number or literal in progress is absent until that value completes.
+- A string appears at its opening quote, as `""`, and its decoded text grows
+  in place. Text that is not yet a complete scalar is held back: an escape
+  whose letter or hex digits are still missing, a high surrogate waiting for
+  its low half, and a UTF-8 sequence split across chunks. So every string in
+  the snapshot is valid Unicode text at every point.
+- A number is inserted only when complete (`-`, `1.` and `1e` are not numbers;
+  `12` may still become `123`).
+- A literal (`tru`) is inserted only when complete.
+- After an error the snapshot stays as it was; it is not cleared. It may then
+  hold a string that a later check (for example the total string-bytes limit
+  at the closing quote) rejected.
+- After `Eof`, the snapshot equals what `parse` returns for the input.
+
+The snapshot is the data scanned so far, not a validated document: until
+`Eof`, a later byte can still make the document invalid.
+
+## 6. State machine
+
+### 6.1 Structural states
+
+The structural states are `Streamer`'s (`stream.rs:L89-100`): `ExpectValue`,
+`AfterArrOpen`, `AfterObjOpen`, `AfterObjComma`, `AfterKey`, `AfterObjValue`,
+`AfterArrValue`, `Done`, with the same transitions on `,`, `:`, brackets and
+values (`stream.rs:L313-355`). Two things are added because input can run out
+anywhere:
+
+- a token in progress, at most one at a time (section 6.3);
+- a flag `value_begun`: the checks that run at the first byte of a value
+  (array item limit, path segment, node count, `stream.rs:L245-268`) have run,
+  but the value's first byte has not been consumed yet. It stops them from
+  running twice when the scan stops at that point and resumes.
+
+Other state: the open containers with their item counts, one `KeySet` per
+open object plus a pool of emptied ones (as `parse.rs:L184-193`), the path
+(section 6.5), the key waiting for its value, the node count, the decoded
+string byte count, the line and column of the next byte, the `finished` flag,
+and the latched error.
+
+### 6.2 Value start
+
+At a value position (`ExpectValue`, or `AfterArrOpen` with a next byte that is
+not `]`), the scan first skips whitespace. Then, as `Streamer` does: array item
+limit, path segment, node count, node limit. These need to know only that the
+next byte is not whitespace (and not `]`), or that the input ended. Before
+`finish`, with only whitespace buffered, the scan returns `NeedMoreData`
+without running them, because more whitespace would move the offset at which
+`parse` reports a limit (verified: `[1,   2]` with one allowed item reports at
+6, `[1, ` at 4).
+
+### 6.3 Tokens and how each one resumes
+
+No token is rescanned from its start. The table lists what is kept when the
+buffer runs out inside a token.
+
+| Token | State kept between chunks | Bytes read again later |
+|---|---|---|
+| Whitespace | none (line and column counters) | none |
+| `{ } [ ] , :` | none (one byte, consumed whole) | none |
+| Literal | the word, the start position, how many of its bytes matched | none |
+| Number | the start position and the text so far (at most `max_number_bytes`) | none |
+| String or key | the start position, the decoded text so far (in the snapshot tree when enabled, else in the token), its decoded length, and the escape state below | none, except a split UTF-8 sequence |
+| Escape state | `Backslash`; `Hex { digits: 0..=3, value, high: Option<u16> }`; `AfterHigh(u16)`; `AfterHighBackslash(u16)` | none |
+| Split UTF-8 scalar | nothing: the scan stops before its lead byte and leaves it in the buffer | up to 3 bytes, once per chunk that does not complete it |
+
+Strings are scanned in runs, as `walk_string` does (`parse.rs:L438-490`): the
+longest stretch of the buffer without `"`, `\`, or a byte below `0x20` is
+checked as UTF-8 with `core::str::from_utf8`, checked against the limit, and
+appended in one step. If the run ends inside a UTF-8 sequence because the
+buffer ended, the complete part is taken and the scan stops before the partial
+sequence. If it ends inside a sequence because a delimiter follows, the
+sequence is invalid (section 7.2).
+
+Escapes follow `parse_escape` (`parse.rs:L519-576`) one byte at a time:
+
+- `Backslash`: a simple escape letter appends its character; `u` moves to
+  `Hex { digits: 0, high: None }`; anything else is `InvalidEscape` at that
+  byte.
+- `Hex`: a hex digit is added (`hex_value`); anything else is
+  `InvalidUnicodeEscape` at that byte. After the fourth digit: with no `high`,
+  a value in `D800..=DBFF` moves to `AfterHigh`, one in `DC00..=DFFF` is
+  `LoneSurrogate` at the next offset, any other appends its character. With a
+  `high`, a value outside `DC00..=DFFF` is `LoneSurrogate` at the next offset;
+  otherwise the pair appends its character.
+- `AfterHigh`: `\` moves to `AfterHighBackslash`; any other byte is
+  `LoneSurrogate` at that byte.
+- `AfterHighBackslash`: `u` moves to `Hex { digits: 0, high: Some(..) }`; any
+  other byte is `LoneSurrogate` at that byte.
+
+Each appended character is counted against the string or key limit right
+away, as `parse` does after each escape (`parse.rs:L484-486`).
+
+At `finish`, an unfinished token ends as `parse` ends at the end of input: a
+string, escape or hex digit run gives `UnexpectedEof` at the end;
+`AfterHigh` and `AfterHighBackslash` give `LoneSurrogate` at the end (item 4
+of section 2); a literal gives `UnexpectedEof`; a number is complete and is
+validated like any other.
+
+### 6.4 Input buffer
+
+A `Vec<u8>` and a read position. Consumed bytes are never needed again, since
+every token keeps what it needs (section 6.3). `feed` compacts before
+appending: if everything was consumed it clears the buffer; otherwise, if the
+consumed part is at least as long as the unconsumed part, it moves the
+unconsumed part to the front. Each move copies at most as many bytes as were
+consumed since the last one, so compaction costs O(1) per byte, amortized,
+whatever the caller's pattern of `feed` and `next_event` calls.
+
+`feed` keeps at most `max_input_bytes` bytes of input in total, plus the first
+byte after that limit (section 7.2). Later bytes are dropped.
+
+### 6.5 Line, column and path
+
+Line and column follow `line_column` (`parse.rs:L72-84`) exactly: both start at
+1, `\n` adds a line and resets the column, any other byte, not character, adds
+1 to the column. They are updated as bytes are consumed. An error located
+before the current position is always at the start of a token (number, key,
+string), and no token contains a `\n` byte (control bytes are rejected inside
+strings), so the token's start position is enough: offset `o` inside a token
+that starts at line `l`, column `c`, offset `s`, is at line `l`, column
+`c + (o - s)`.
+
+The path is kept like `Streamer`'s (`stream.rs:L245-281`), with one change:
+`Streamer` stores a key as a byte range of the input and decodes it when an
+error is built (`parse.rs:L236-256`); the input is gone here, so a path
+segment holds the decoded key. Same text, since only keys that passed
+validation enter the path.
+
+## 7. Error parity
+
+### 7.1 Inputs without a wall: exact parity
+
+Let the input be the concatenation of all fed bytes. If it is valid UTF-8,
+does not start with `EF BB BF`, and is at most `max_input_bytes` long, then
+for every way of splitting it into chunks, after `finish`:
+
+- the events, leaving out `NeedMoreData`, equal `Streamer`'s, mapped as in
+  section 5.2;
+- the error, if any, equals `parse_with_limits`'s: kind, offset, line, column
+  and path;
+- if there is no error, the snapshot at `Eof` equals `parse`'s value.
+
+This holds because the scan makes the same decisions as `walk_string`,
+`parse_escape`, `walk_number`, `parse_literal` and `Streamer`'s state machine,
+in the same order, and only ever waits for bytes those functions would read
+anyway.
+
+### 7.2 Walls: UTF-8, BOM and input size
+
+`parse` runs three checks over the whole input before it parses
+(`parse.rs:L42-70`). A stream does not have the whole input, so `PushStreamer`
+checks each byte when the scan gets to it. The first byte that fails one of
+these checks is the **wall**, at offset `W`:
+
+- the start of the first invalid UTF-8 sequence, as
+  `core::str::from_utf8(input).valid_up_to()` gives it. A sequence cut off by
+  the end of input counts as invalid only after `finish`;
+- offset 0, if the input starts with `EF BB BF`;
+- offset `max_input_bytes`, if more bytes than that were fed.
+
+The rule: **the scan never consumes the byte at `W`.** It may look at it to
+learn that it is not a JSON byte the grammar expects. A non-ASCII byte is
+never whitespace, a digit, a bracket or a quote, so it ends a number and stops
+a whitespace run. For the size wall the byte at `W` is the real byte, which is
+why `feed` keeps the first byte after the limit.
+
+- When the scan would consume the byte at `W`, or report an error that blames
+  it (`UnexpectedByte`, `TrailingData`, `InvalidEscape`,
+  `InvalidUnicodeEscape`, or `LoneSurrogate` at that byte), it reports the wall
+  error instead: `InvalidUtf8` (UTF-8 and BOM) or
+  `LimitExceeded(InputBytes)` (size), at offset `W`, with the line and column
+  of `W` and an empty path. These are the fields `parse` uses for these errors,
+  except that `parse` reports a size error at offset 0.
+- Any error the scan finds first is reported instead of the wall error. That
+  includes errors located at `W` that did not need to look at the byte there,
+  such as a string limit crossed by the scalar just before it.
+- To tell whether a non-ASCII byte starts a wall, the scan needs its whole
+  sequence (up to 4 bytes) or `finish`. A sequence split across chunks
+  therefore waits for the next chunk, as with string content. The BOM check
+  works the same way when `EF BB BF` is split 1+2 or 2+1.
+
+**The behavioral difference from `parse`**, and the only one: `parse` makes
+these three checks before anything else, so for an input with a wall it
+reports the wall error, reports `InputBytes` at offset 0, and `Streamer::new`
+returns no events. `PushStreamer` makes them when the scan reaches the byte.
+Therefore:
+
+1. it can return events for the part of the document before the wall;
+2. an error the scan finds before reaching the wall wins over the wall error
+   (for example `[1,]` followed by an invalid byte: `parse` reports
+   `InvalidUtf8` at 4, `PushStreamer` reports `UnexpectedByte` at 3);
+3. `InputBytes` is reported at offset `max_input_bytes`, the first byte that
+   does not fit, instead of 0.
+
+The `PushStreamer` rustdoc lists each of these differences, with the cases of
+test 13 in section 12 as examples, and each case has its own test that pins the
+exact error.
+
+### 7.3 Truncation and `finish`
+
+Before `finish`, running out of bytes inside anything returns `NeedMoreData`,
+never `UnexpectedEof`. After `finish`, the end of input is handled as `parse`
+handles it (section 6.3), at the same offset. An empty input followed by
+`finish` gives `UnexpectedEof` at 0, or a limit error at 0 under limits that
+allow no node, like `parse`.
+
+### 7.4 Trailing data
+
+After the root value, whitespace is consumed. Any other byte gives
+`TrailingData` at its offset, as in `parse` (`parse.rs:L32-35`), subject to
+section 7.2 for a non-ASCII byte.
+
+### 7.5 Latching and misuse
+
+As in `Streamer` (`stream.rs:L303-310`): once any method returns an error,
+`feed`, `finish`, `next_event` and `advance` return that same error from then
+on. `snapshot` keeps working.
+
+`feed` after `finish`, including with an empty chunk, returns
+`FeedAfterFinish` and latches it. Its offset is the number of bytes fed before
+the call, with the line and column of that offset and no path (it is not a
+position in the document). `finish` twice is allowed and does nothing.
+
+### 7.6 Limits
+
+Every limit is checked at the point and in the order `parse` checks it:
+
+| Limit | Checked | Offset | Path |
+|---|---|---|---|
+| `InputBytes` | when the scan reaches the byte at `max_input_bytes` (section 7.2) | `max_input_bytes` (`parse`: 0) | empty, as `parse` |
+| `Depth` | at `{` or `[` | that byte | includes the value's segment |
+| `StringBytes`, `KeyBytes` | as each scalar or escape is appended | the end of the scalar or escape that crossed the limit | the value's path (a key: the object's path) |
+| `NumberBytes` | as soon as the number text is longer than the limit | the number's start | the value's path |
+| `ArrayItems` | at the value start (section 6.2) | the value start | the array's path |
+| `ObjectMembers` | after a key's closing quote and duplicate check | after the closing quote | the object's path |
+| `TotalNodes` | at the value start, after `ArrayItems` | the value start | includes the new segment |
+| `TotalDecodedStringBytes` | at the closing quote of every string and key | after the quote | the value's path (a key: the object's path) |
+
+`NumberBytes` is reported as soon as the text is too long, without waiting for
+the end of the number; `parse` gives the same result, since the text only
+grows. This also bounds the memory a number can take.
+
+## 8. Memory
+
+Without a snapshot, memory is bounded by `JsonLimits` and the caller's chunk
+size, not by the input length:
+
+| Part | Bound |
+|---|---|
+| Unconsumed input | the bytes fed since the last `NeedMoreData`; after a drain, at most 3 bytes (a split sequence). In any case at most `max_input_bytes + 1`. |
+| Current string or key | `max_string_bytes` or `max_key_bytes` |
+| Current number | `max_number_bytes` |
+| Open containers | `max_depth` entries |
+| Path | `max_depth` segments, keys within `max_key_bytes` |
+| Key sets of open objects | their keys; all keys count toward `max_total_decoded_string_bytes` |
+| Pool of emptied key sets | at most one per nesting level |
+| Pending event | one |
+
+With a snapshot, add the tree: the same size as `parse`'s result for the part
+scanned so far. A completed string is then copied once into its event.
+
+## 9. Complexity
+
+Let `n` be the number of bytes fed, `k` the number of calls, `d` the maximum
+depth.
+
+- Every byte is consumed once. A byte that is only looked at (the byte after a
+  number, the first byte of a value) is looked at again at most once per call.
+  A split UTF-8 sequence is read again at most 3 times per chunk that does not
+  complete it. Compaction is amortized O(1) per byte. Total: O(n + k).
+- String runs are checked with `core::str::from_utf8` and copied with
+  `push_str`, as in `walk_string`.
+- With a snapshot, each call that changes the tree walks from the root to the
+  innermost open container: O(d) per call, at most once per call (decoded text
+  is gathered during the call and written once). Total: O(n + k*d). `d` is at
+  most `max_depth` (64 by default). The innermost open container is always the
+  last child of its parent, so the walk follows "last child" at every level
+  and needs no stored indices.
+- No step depends on the length of the document scanned so far.
+
+## 10. Implementation plan
+
+New:
+
+- `src/push.rs`: `PushStreamer`, `PushEvent`, and the scanner. Exported from
+  `lib.rs` next to `Streamer`.
+- `examples/push_stream.rs`.
+
+Changed, without changing behavior:
+
+- `src/error.rs`: the `FeedAfterFinish` variant and its `Display` arm.
+- `src/parse.rs`: `hex_value` becomes `pub(super)`. Nothing else.
+- `src/value.rs`: `pub(crate) fn last_value_mut(&mut self) -> Option<&mut JsonValue>`
+  on `JsonObject`, for the snapshot. No public API.
+- `src/stream.rs` and `src/stream/differential_tests.rs`: test-only visibility
+  so the push tests can reuse `VALID`, `INVALID` and `tight_limits` (section
+  12).
+
+Reused: `JsonLimits`, `JsonError::new` and `with_path`, `JsonPath`,
+`KeySet<'static>`, `is_valid_json_number`, `decode_number`, `hex_value`, the
+surrogate arithmetic. The escape and number walks in `parse.rs` cannot pause
+in the middle of a token, so the scanner has its own resumable versions, and
+the differential tests prove they agree with `parse`.
+
+`parse` and `Streamer` are not touched: their code paths do not change, and
+`frozen_behavior` plus the existing benchmarks (`json::parse ...`,
+`json::stream mixed 1MiB`) are compared before and after.
+
+## 11. Repository rules
+
+- Zero dependencies, including dev-dependencies. The benchmark against other
+  crates lives outside the repository (section 13).
+- No `unsafe`. `no_std` + `alloc`; built and tested with
+  `--no-default-features`.
+- MSRV 1.85.
+- No panics in non-test code: `src/push.rs` denies `clippy::unwrap_used`,
+  `clippy::expect_used`, `clippy::indexing_slicing`, `clippy::panic`,
+  `clippy::unreachable`, `clippy::todo`, `clippy::unimplemented` and
+  `clippy::arithmetic_side_effects` at module level. Counters use saturating or
+  checked arithmetic. A broken invariant returns an error, as
+  `stream.rs:L405-409` does. The module's tests live outside it so the lints
+  stay in force for all of it.
+- Every public item has a doc comment and a doctest.
+- No em-dashes or en-dashes, no `#[allow]`.
+
+## 12. Test plan
+
+These are the acceptance criteria. "Agrees" means: events equal `Streamer`'s
+(mapped, `NeedMoreData` left out), the error equals `parse_with_limits`'s
+field by field, and on success the snapshot at `Eof` equals `parse`'s value.
+
+1. **Differential.** Every `VALID` and `INVALID` input of
+   `src/stream/differential_tests.rs` and every input of
+   `tests/frozen_behavior.rs`, under each limit profile those tests use, fed
+   whole, in fixed chunk sizes 1, 2, 3, 7 and 64, and in pseudo-random splits;
+   for inputs without a wall it must agree, for inputs with a wall it must
+   match the wall oracle (item 9). For `frozen_behavior.rs`, see decision 7.
+2. **Every split point.** For each document below, every split into two
+   chunks at every byte index, and byte by byte: a string with the
+   `\u00e9` escape, the surrogate pair `\ud83d\ude00`, raw 2, 3 and
+   4 byte UTF-8, `-0.5e+10`, `0`, `-0`, `true`, `false`, `null`, nesting at
+   exactly `max_depth` and one past it, `[]`, `{}`, a duplicate key, and the
+   BOM split 1+2 and 2+1.
+3. **Snapshot table.** A list of (prefix, expected snapshot) pairs covering
+   every rule of section 5.3: `None` before the root; open containers; a key
+   absent until its value starts; a string prefix that holds back a partial
+   escape, a partial `\u` escape at each digit count, a high surrogate
+   waiting for its low half, and a split UTF-8 sequence at each split point;
+   a number absent until complete (`-`, `1`, `1.`, `1e`, `1e+`); a literal
+   absent until complete; the snapshot after an error.
+4. **LLM fixture.** A tool-call arguments object with a long multi-line
+   `content` string holding escapes (`\n`, `\"`, `\\`, `\t`, `\u` escapes)
+   and raw Unicode, fed in chunks of every size from 1 to 50. After each
+   chunk, the previous snapshot's `content` is a prefix of the current one
+   (it only grows); at the end the snapshot equals `parse`'s value.
+5. **Linear time.** Under `cfg(test)`, the scanner counts the bytes it
+   inspects (consumed, looked at, and read again). Feeding a 1 MiB string one
+   byte at a time, with limits that allow it, must inspect at most `4n + c`
+   bytes for a small constant `c`; the same with a snapshot, and the tree walks
+   must be at most one per call.
+6. **Limits.** Every `JsonLimitKind` at its boundary and one past it, every
+   chunking of item 1, compared with `parse`; `InputBytes` against section 7.2
+   (offset `max_input_bytes`), including a number that crosses the limit.
+7. **Random documents.** An xorshift generator in the test module (no
+   proptest, no rand) builds valid documents and mutated copies (byte flips,
+   truncations, insertions, invalid UTF-8), each checked as in item 1.
+8. **Determinism.** For random inputs, random chunkings and random
+   interleavings of `feed`, `next_event` and `advance`: the same events and
+   error every time.
+9. **Wall oracle.** For an input with a wall at `W`, the expected result is
+   `parse` (and `Streamer`) on the input cut at `W` with one `0x01` byte
+   appended: `0x01` is, like a non-ASCII byte, not whitespace, not part of any
+   token, and an error wherever it is consumed. If that error is located before
+   `W`, or at `W` without blaming the byte, it is expected as is; if it blames
+   the byte at `W`, the wall error is expected. Cases the substitution cannot
+   model (a number running into the size wall, `LoneSurrogate` at `W`) have
+   hand-written expectations.
+10. **Misuse and latching.** `feed` after `finish` (empty and non-empty
+    chunk), every method after an error, `finish` twice, calls after `Eof`.
+11. **Existing tests.** All pass unchanged, including `frozen_behavior` with
+    `frozen_behavior.txt` byte for byte.
+12. **Builds and quality.** `cargo test --no-default-features`, the MSRV build,
+    the four `no_std` CI targets, the repository's coverage target, and
+    `cargo mutants` on `src/push.rs` with no surviving mutant other than
+    timeouts.
+13. **Pinned differences from `parse`.** One test per difference of section
+    7.2, each asserting the full error (kind, offset, line, column, path) of
+    both `parse` and `PushStreamer`, for every chunking of item 1:
+
+    | Difference | Input and limits | `parse` | `PushStreamer` |
+    |---|---|---|---|
+    | `InputBytes` offset | `[1, 2]`, `max_input_bytes(3)` | `InputBytes` at 0, 1:1, `$` | `InputBytes` at 3, 1:4, `$` |
+    | Earlier grammar error before invalid UTF-8 | `[1,]` then `0xFF` | `InvalidUtf8` at 4, 1:5, `$` | `UnexpectedByte` at 3, 1:4, `$[1]` |
+    | Error at the wall that does not look at it | `"abc` then `0xFF`, `max_string_bytes(2)` | `InvalidUtf8` at 4, 1:5, `$` | `StringBytes` at 4, 1:5, `$` |
+    | Earlier error before a BOM | `EF BB BF 31`, `max_total_nodes(0)` | `InvalidUtf8` at 0, 1:1, `$` | `TotalNodes` at 0, 1:1, `$` |
+    | Events before the wall | `[1,` then `0xFF` | `Streamer::new` fails, no events | `ArrayStart(0)`, `Number(1)`, then `InvalidUtf8` at 3, 1:4, `$` |
+
+    The test also checks the same input without the difference (a BOM with
+    default limits, invalid UTF-8 with no earlier error) gives `parse`'s exact
+    error.
+
+## 13. Benchmark plan
+
+A standalone crate in a temporary directory outside the repository, with its
+own `[workspace]` and lockfile, depending on `reliakit-json` by path and on the
+competitors from crates.io. Nothing of it is committed; the repository's
+`Cargo.lock` and the zero-dependency CI check stay untouched. The follow-up
+section of this RFC will contain its full `Cargo.toml`, source, and the command
+that runs it.
+
+**Inputs.** A tool-call arguments object,
+`{"path": "...", "content": "..."}`, whose `content` is generated source code
+(multiple lines, `\n`, `\"`, `\\` and `\t` escapes, raw non-ASCII text), sized
+to 1 KiB, 10 KiB and 100 KiB in total. Chunk sizes 1, 5, 20 and 50 bytes.
+
+**What each library does after every chunk**, so that it has the current
+partial value:
+
+| Library | After each chunk |
+|---|---|
+| `reliakit-json` | `feed(chunk)`, `advance()`, `snapshot()` |
+| `partial-json-fixer` | `fix_json_parse(whole buffer)`; and separately `fix_json(whole buffer)` then `serde_json::from_str` |
+| `jsonrepair-rs` | `jsonrepair_value(whole buffer)` (repair, then serde_json) |
+| `json-stream-parser` | `add_char` for each character of the chunk, then `get_result()` |
+| `stream-rs` | not measured: it exposes no partial value |
+
+**Measures.** Total time for the whole stream, as the median of repeated runs
+(`std::time::Instant`); the number of runs is recorded per row and reduced for
+rows where one run takes more than 20 seconds. Bytes processed: the sum of the
+bytes each library reads (for the re-parsing libraries, the sum of the buffer
+lengths). Before timing, the harness checks that every library's final value
+equals `parse`'s. The table reports the numbers as measured, with the CPU,
+`rustc` version and profile; no rounding in our favor, and rows where another
+library is faster stay in the table.
+
+**No regression.** `cargo bench -p reliakit-benches` (the `json::parse` and
+`json::stream` rows) before and after, reported side by side.
+
+## 14. Docs and release prep
+
+- Crate docs and `README.md`: a section "Incremental parsing for LLM
+  streaming" with a runnable example (a doctest), the snapshot rules, and the
+  difference from `parse` (section 7.2), plus the benchmark table.
+- `examples/push_stream.rs`, registered in `Cargo.toml` as
+  `[[example]] name = "json_push_stream"`, like `json_basic`.
+- `Cargo.toml`: version `1.2.0`; keywords
+  `["json", "strict", "no-std", "llm", "reliability"]`; description, for
+  example: "Strict, bounded, and deterministic JSON for reliability-sensitive
+  Rust, with incremental parsing for LLM streaming. no_std + alloc,
+  zero-dependency."
+- `CHANGELOG.md`: an entry under Unreleased in the existing format.
+- Version mentions that must match `Cargo.toml` (repository rule): root
+  `README.md` and `README.id.md` (install block and crate table), the crate
+  `README.md` (four `version = "1.1"` lines), and `skills/reliakit/SKILL.md`
+  (version column).
+- Not published.
+
+## 15. Decisions
+
+Accepted on 2026-12-13:
+
+1. **`advance`** is added (section 5.1). `feed` only buffers.
+2. **Snapshot constructor**: `with_snapshot(limits)`, not
+   `with_snapshot(self, bool)` (section 4).
+3. **`Eof` only after `finish`**: after a complete root, `NeedMoreData` until
+   `finish` (section 5.2).
+4. **`InputBytes` position**: offset `max_input_bytes`, its line and column,
+   empty path (section 7.2).
+5. **Which error wins at a wall**: whatever the scan finds first, including an
+   error at `W` that does not look at the byte there (section 7.2). Every
+   difference from `parse` is listed in the `PushStreamer` rustdoc and pinned
+   by its own test (section 12, item 13).
+6. **`FeedAfterFinish`**: that name, the text "input fed after finish",
+   latched, offset = bytes fed so far, no path (section 7.5). `JsonErrorKind`
+   is `#[non_exhaustive]`, so the variant is additive and fits `1.2.0`.
+7. **Push checks over the `frozen_behavior.rs` inputs**: one call in `summary`
+   to a new helper in the same file; `frozen_behavior.txt` stays byte for byte
+   the same.
+11. **Version mentions** go to `1.2` in the same change as `Cargo.toml`: the
+    root `README.md` and `README.id.md` together, the crate `README.md`, and
+    `skills/reliakit/SKILL.md`.
+13. **Tracking issue**: none. The RFC's pull request is enough.
+
+Still open, each with a recommendation:
+
+8. **Test-only visibility.** `VALID`, `INVALID` and `tight_limits` become
+   `pub(crate)` and their module `pub(crate)` under `#[cfg(test)]`.
+   Recommended: yes.
+9. **Clippy restriction lints in `src/push.rs`** (section 11). Recommended:
+   yes.
+10. **Example name** `json_push_stream`. Recommended: yes.
+12. **Benchmark extras.** Measure partial-json-fixer both ways (section 13),
+    and our streamer with and without snapshot. Recommended: yes.
+
+## Verification done for this RFC
+
+- Every competitor claim in section 3 was read in the published source of the
+  listed version, downloaded from crates.io into a directory outside the
+  repository; the checksums are listed there.
+- A throwaway program outside the repository, depending on the four crates at
+  those versions, ran the behaviors marked "verified" in section 3 and
+  produced:
+
+  ```text
+  jsp nested partial      : {"args":null,"name":"write"}
+  jsp lenient 'te'        : true
+  jsp dup keys            : {"a":2}
+  pjf invalid '[1,,2'     : Ok("[1]")
+  pjf lenient '{a:1}'     : Ok("{null: 1}")
+  jr  strict partial      : Err("JSON repair error at position 59 (line 1, col 60): Strict mode rejected input that requires JSON repair")
+  jr  dup keys            : Ok("{\"a\":1,\"a\":2}")
+  srs nested partial      : out=[] has_partial=true
+  srs invalid '{,}[1,,2]' : out=["{,}", "[1,,2]"]
+  ```
+
+- A second throwaway program, depending on `reliakit-json` at `007d966` by
+  path, confirmed every `parse` result this RFC quotes: empty input
+  (`UnexpectedEof` at 0; `TotalNodes` at 0 with no node allowed), the
+  `LoneSurrogate` offsets at the end of input (7 and 8), after a non-low escape
+  (13) and for a lone low surrogate (7), the BOM (`InvalidUtf8` at 0,
+  and at 6 when a later byte is invalid), a truncated scalar (`InvalidUtf8` at
+  3), `InputBytes` at 0, the string limit offsets (after the crossing scalar,
+  also for truncated input), `ArrayItems` at 4 for `[1, ` and at 6 for
+  `[1,   2]`, `TrailingData` at 2 after `12` and a non-ASCII byte,
+  `InvalidNumber` at 0 for `1.` followed by `0x01`, `UnexpectedByte` at 0 for a
+  valid non-ASCII root, the key total limit, the member limit, the duplicate
+  key offset, and a line and column after a newline.
+
+## Follow-up (filled in after implementation)
+
+Benchmark results, the benchmark source and its run command, and the
+before/after numbers of the existing benchmarks.
