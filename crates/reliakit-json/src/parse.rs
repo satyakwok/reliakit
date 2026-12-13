@@ -1,5 +1,6 @@
 //! Strict, bounded JSON parser.
 
+use alloc::borrow::Cow;
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -82,6 +83,59 @@ fn line_column(input: &[u8], offset: usize) -> (usize, usize) {
     (line, column)
 }
 
+/// Objects with up to this many members find duplicate keys by a linear
+/// scan, which beats an ordered set at this size. Larger objects move their
+/// keys to a `BTreeSet`, so a wide object from untrusted input stays
+/// `O(n log n)`.
+const SMALL_OBJECT_KEYS: usize = 32;
+
+/// The decoded keys of one object, to find duplicates. A key written without
+/// escapes borrows its text from the input, so it costs no allocation.
+#[derive(Default)]
+pub(super) struct KeySet<'a> {
+    small: Vec<Cow<'a, str>>,
+    large: BTreeSet<Cow<'a, str>>,
+}
+
+impl<'a> KeySet<'a> {
+    /// Adds `key`. Returns `false`, and keeps the set as it was, if the key
+    /// is already present.
+    pub(super) fn insert(&mut self, key: Cow<'a, str>) -> bool {
+        if self.large.is_empty() {
+            if self.small.contains(&key) {
+                return false;
+            }
+            if self.small.len() < SMALL_OBJECT_KEYS {
+                self.small.push(key);
+                return true;
+            }
+            self.large.extend(self.small.drain(..));
+        }
+        self.large.insert(key)
+    }
+
+    /// The number of keys.
+    pub(super) fn len(&self) -> usize {
+        self.small.len() + self.large.len()
+    }
+
+    /// Removes every key and keeps the small set's buffer.
+    fn clear(&mut self) {
+        self.small.clear();
+        self.large.clear();
+    }
+}
+
+/// A step of the path to the value being parsed. A key is kept as the byte
+/// range of its text between the quotes and decoded only when an error is
+/// reported, so a valid document never copies a key for its path.
+pub(super) enum PathStep {
+    /// An object member, by the range of its key text in the input.
+    Key(Range<usize>),
+    /// An array element.
+    Index(usize),
+}
+
 pub(super) struct Parser<'a> {
     input: &'a [u8],
     pos: usize,
@@ -90,7 +144,10 @@ pub(super) struct Parser<'a> {
     limits: JsonLimits,
     nodes: usize,
     decoded_string_bytes: usize,
-    path: Vec<JsonPathSegment>,
+    path: Vec<PathStep>,
+    /// Cleared key sets of closed objects, reused by the next ones so an
+    /// object does not allocate one. At most one per nesting level.
+    key_sets: Vec<KeySet<'a>>,
 }
 
 impl<'a> Parser<'a> {
@@ -104,6 +161,7 @@ impl<'a> Parser<'a> {
             nodes: 0,
             decoded_string_bytes: 0,
             path: Vec::new(),
+            key_sets: Vec::new(),
         }
     }
 
@@ -135,10 +193,21 @@ impl<'a> Parser<'a> {
         self.nodes = self.nodes.saturating_add(1);
     }
 
+    /// An empty key set for an object that starts.
+    pub(super) fn take_key_set(&mut self) -> KeySet<'a> {
+        self.key_sets.pop().unwrap_or_default()
+    }
+
+    /// Hands back the key set of an object that ended, for reuse.
+    pub(super) fn release_key_set(&mut self, mut keys: KeySet<'a>) {
+        keys.clear();
+        self.key_sets.push(keys);
+    }
+
     /// Enters a child value: errors raised until the matching
     /// [`pop_path`](Self::pop_path) report this segment in their path.
-    pub(super) fn push_path(&mut self, segment: JsonPathSegment) {
-        self.path.push(segment);
+    pub(super) fn push_path(&mut self, step: PathStep) {
+        self.path.push(step);
     }
 
     /// Leaves the child value entered by the last
@@ -180,8 +249,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn error(&self, kind: JsonErrorKind) -> JsonError {
-        JsonError::new(kind, self.pos, self.line, self.column)
-            .with_path(JsonPath::from_segments(self.path.clone()))
+        JsonError::new(kind, self.pos, self.line, self.column).with_path(self.json_path())
     }
 
     pub(super) fn error_at(
@@ -191,8 +259,45 @@ impl<'a> Parser<'a> {
         line: usize,
         column: usize,
     ) -> JsonError {
-        JsonError::new(kind, pos, line, column)
-            .with_path(JsonPath::from_segments(self.path.clone()))
+        JsonError::new(kind, pos, line, column).with_path(self.json_path())
+    }
+
+    /// The current path, with every key decoded.
+    fn json_path(&self) -> JsonPath {
+        let segments = self
+            .path
+            .iter()
+            .map(|step| match step {
+                PathStep::Key(text) => JsonPathSegment::Key(self.decode_key(text.clone())),
+                PathStep::Index(index) => JsonPathSegment::Index(*index),
+            })
+            .collect();
+        JsonPath::from_segments(segments)
+    }
+
+    /// Decodes the key whose text, between its quotes, is `text`.
+    fn decode_key(&self, text: Range<usize>) -> String {
+        let raw = &self.input[text.clone()];
+        if raw.contains(&b'\\') {
+            decode_string(&self.input[text.start - 1..text.end + 1])
+        } else {
+            String::from_utf8_lossy(raw).into_owned()
+        }
+    }
+
+    /// Reads an object key. Returns the decoded key, the range of its text
+    /// between the quotes, and the form to store in a [`KeySet`].
+    pub(super) fn parse_key(&mut self) -> Result<(String, Range<usize>, Cow<'a, str>), JsonError> {
+        let start = self.pos;
+        let key = self.parse_string(self.limits.max_key_bytes(), JsonLimitKind::KeyBytes)?;
+        let text = start + 1..self.pos - 1;
+        // Every escape is longer than the text it decodes to, so a key as
+        // long as its source has no escape and is exactly that source.
+        let entry = match core::str::from_utf8(&self.input[text.clone()]) {
+            Ok(source) if source.len() == key.len() => Cow::Borrowed(source),
+            _ => Cow::Owned(key.clone()),
+        };
+        Ok((key, text, entry))
     }
 
     pub(super) fn limit(&self, kind: JsonLimitKind) -> JsonError {
@@ -253,7 +358,7 @@ impl<'a> Parser<'a> {
     fn parse_object(&mut self, depth: usize) -> Result<JsonValue, JsonError> {
         self.bump(); // consume '{'
         let mut object = JsonObject::new();
-        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut seen = self.take_key_set();
 
         self.skip_ws();
         if self.peek() == Some(b'}') {
@@ -274,9 +379,9 @@ impl<'a> Parser<'a> {
             let key_pos = self.pos;
             let key_line = self.line;
             let key_column = self.column;
-            let key = self.parse_string(self.limits.max_key_bytes(), JsonLimitKind::KeyBytes)?;
+            let (key, text, entry) = self.parse_key()?;
 
-            if !seen.insert(key.clone()) {
+            if !seen.insert(entry) {
                 return Err(self.error_at(
                     JsonErrorKind::DuplicateKey,
                     key_pos,
@@ -298,7 +403,7 @@ impl<'a> Parser<'a> {
             self.bump(); // ':'
             self.skip_ws();
 
-            self.path.push(JsonPathSegment::Key(key.clone()));
+            self.path.push(PathStep::Key(text));
             let value = self.parse_value(depth)?;
             self.path.pop();
             object.push_unique(key, value);
@@ -310,6 +415,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'}') => {
                     self.bump();
+                    self.release_key_set(seen);
                     return Ok(JsonValue::Object(object));
                 }
                 None => return Err(self.error(JsonErrorKind::UnexpectedEof)),
@@ -334,7 +440,7 @@ impl<'a> Parser<'a> {
                 return Err(self.limit(JsonLimitKind::ArrayItems));
             }
 
-            self.path.push(JsonPathSegment::Index(items.len()));
+            self.path.push(PathStep::Index(items.len()));
             let value = self.parse_value(depth)?;
             self.path.pop();
             items.push(value);
@@ -656,5 +762,53 @@ mod tests {
             p.walk_number().unwrap_err().kind(),
             &JsonErrorKind::LimitExceeded(JsonLimitKind::NumberBytes)
         );
+    }
+
+    #[test]
+    fn key_set_moves_to_an_ordered_set_past_the_small_size() {
+        let mut keys = KeySet::default();
+        for i in 0..SMALL_OBJECT_KEYS {
+            assert!(keys.insert(Cow::Owned(alloc::format!("k{i}"))));
+        }
+        assert_eq!((keys.small.len(), keys.large.len()), (SMALL_OBJECT_KEYS, 0));
+        assert!(!keys.insert(Cow::Borrowed("k0")));
+        assert_eq!(keys.len(), SMALL_OBJECT_KEYS);
+
+        assert!(keys.insert(Cow::Borrowed("next")));
+        assert_eq!(
+            (keys.small.len(), keys.large.len()),
+            (0, SMALL_OBJECT_KEYS + 1)
+        );
+        assert!(!keys.insert(Cow::Borrowed("k1")));
+        assert!(!keys.insert(Cow::Borrowed("next")));
+        assert!(keys.insert(Cow::Borrowed("last")));
+        assert_eq!(keys.len(), SMALL_OBJECT_KEYS + 2);
+
+        keys.clear();
+        assert_eq!(keys.len(), 0);
+        assert!(keys.insert(Cow::Borrowed("k0")));
+    }
+
+    #[test]
+    fn key_sets_of_closed_objects_are_reused() {
+        let input = br#"[{"a":1},{"b":{"a":2}},{"a":3,"b":4}]"#;
+        let mut p = Parser::new(input, JsonLimits::default());
+        p.parse_value(0).unwrap();
+        // One set per object nesting level, each emptied for the next object.
+        assert_eq!(p.key_sets.len(), 2);
+        assert!(p.key_sets.iter().all(|keys| keys.len() == 0));
+    }
+
+    #[test]
+    fn parse_key_borrows_a_key_written_without_escapes() {
+        let mut p = Parser::new(br#""abc" "a\u0062""#, JsonLimits::default());
+        let (key, text, entry) = p.parse_key().unwrap();
+        assert_eq!((key.as_str(), text), ("abc", 1..4));
+        assert!(matches!(entry, Cow::Borrowed("abc")));
+
+        p.skip_ws();
+        let (key, text, entry) = p.parse_key().unwrap();
+        assert_eq!((key.as_str(), text), ("ab", 7..14));
+        assert!(matches!(entry, Cow::Owned(ref owned) if owned == "ab"));
     }
 }
