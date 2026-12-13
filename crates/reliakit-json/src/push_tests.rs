@@ -19,7 +19,7 @@ use crate::{
 #[path = "../tests/support/push_oracle.rs"]
 mod push_oracle;
 
-use push_oracle::{Drain, Failure, Outcome, check, run_events};
+use push_oracle::{Drain, Failure, Outcome, check, run_events, run_snapshot};
 
 /// Deterministic xorshift, no crates.
 struct Rng(u64);
@@ -652,6 +652,105 @@ fn random_call_patterns_give_the_same_result() {
     }
 }
 
+#[test]
+fn random_interleavings_with_advance_give_the_same_result() {
+    let mut rng = Rng(0x5851_F42D_4C95_7F2D);
+    for round in 0..300 {
+        let mut doc = String::new();
+        random_document(&mut rng, 3, &mut doc);
+        let mut input = doc.into_bytes();
+        // Every third input is corrupted, to compare errors too.
+        if round % 3 == 0 {
+            let at = rng.below(input.len());
+            input[at] = b"x]}\":,\xFF"[rng.below(7)];
+        }
+        let (expected, expected_value) = run_snapshot(&input, JsonLimits::default(), &[usize::MAX]);
+
+        let mut s = PushStreamer::with_snapshot(JsonLimits::default());
+        let mut rest = &input[..];
+        let result = (|| {
+            while !rest.is_empty() {
+                let (chunk, tail) = rest.split_at(1 + rng.below(rest.len().min(8)));
+                rest = tail;
+                s.feed(chunk)?;
+                for _ in 0..rng.below(3) {
+                    if rng.below(2) == 0 {
+                        s.advance()?;
+                    } else {
+                        s.next_event()?;
+                    }
+                }
+            }
+            s.finish()?;
+            while s.next_event()? != PushEvent::Eof {}
+            Ok(())
+        })();
+        let result = result.map_err(|err: crate::JsonError| Failure::from(&err));
+        assert_eq!(result, expected, "{:?}", String::from_utf8_lossy(&input));
+        if result.is_ok() {
+            assert_eq!(s.snapshot().cloned(), expected_value);
+        }
+    }
+}
+
+#[test]
+fn walls_the_oracle_does_not_model() {
+    // A high surrogate escape followed by the wall: the byte is blamed, so
+    // the wall error is reported.
+    let cases: &[(&[u8], JsonLimits, Failure)] = &[
+        (
+            b"\"\\ud800\xFF\"",
+            JsonLimits::default(),
+            failure(JsonErrorKind::InvalidUtf8, 7, 1, 8, "$"),
+        ),
+        (
+            b"\"\\ud800x\"",
+            JsonLimits::default().with_max_input_bytes(7),
+            failure(
+                JsonErrorKind::LimitExceeded(JsonLimitKind::InputBytes),
+                7,
+                1,
+                8,
+                "$",
+            ),
+        ),
+        (
+            b"[\"\\ud800\\\xFF\"]",
+            JsonLimits::default(),
+            failure(JsonErrorKind::InvalidUtf8, 9, 1, 10, "$"),
+        ),
+        // A valid character after a high surrogate is a lone surrogate.
+        (
+            "\"\\ud800\u{e9}\"".as_bytes(),
+            JsonLimits::default(),
+            failure(JsonErrorKind::LoneSurrogate, 7, 1, 8, "$"),
+        ),
+        // The size wall cuts a two-byte character.
+        (
+            "[\"\u{e9}\"]".as_bytes(),
+            JsonLimits::default().with_max_input_bytes(3),
+            failure(
+                JsonErrorKind::LimitExceeded(JsonLimitKind::InputBytes),
+                3,
+                1,
+                4,
+                "$",
+            ),
+        ),
+    ];
+    for (input, limits, expected) in cases {
+        for run in every_chunking(input, *limits) {
+            assert_eq!(
+                run.result.as_ref(),
+                Err(expected),
+                "{:?}",
+                String::from_utf8_lossy(input)
+            );
+        }
+        check(input, *limits);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Snapshot
 // ---------------------------------------------------------------------------
@@ -882,6 +981,33 @@ fn one_byte_at_a_time_is_linear() {
         s.snapshot(),
         Some(&parse_with_limits(&input, limits).unwrap())
     );
+}
+
+/// The buffered byte count, read from the `Debug` output.
+fn buffered(s: &PushStreamer) -> usize {
+    let debug = format!("{s:?}");
+    let rest = &debug[debug.find("buffered: ").unwrap() + "buffered: ".len()..];
+    rest[..rest.find(',').unwrap()].parse().unwrap()
+}
+
+#[test]
+fn parsed_bytes_are_dropped() {
+    // 1 MiB of array items, fed 10 bytes at a time and drained each time:
+    // the buffer never holds more than a few chunks.
+    let limits = JsonLimits::default()
+        .with_max_input_bytes(4 << 20)
+        .with_max_array_items(1 << 20)
+        .with_max_total_nodes(1 << 20);
+    let mut s = PushStreamer::new(limits);
+    s.feed(b"[").unwrap();
+    let mut peak = 0;
+    let chunk = b"12345678, ";
+    for _ in 0..(1 << 20) / chunk.len() {
+        s.feed(chunk).unwrap();
+        peak = peak.max(buffered(&s));
+        while s.next_event().unwrap() != PushEvent::NeedMoreData {}
+    }
+    assert!(peak <= 4 * chunk.len(), "peak buffer {peak}");
 }
 
 #[test]
