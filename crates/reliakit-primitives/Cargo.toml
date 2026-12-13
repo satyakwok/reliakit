@@ -32,12 +32,12 @@ reliakit-validate = { path = "../reliakit-validate" }
 [[example]]
 name = "primitives_basic"
 path = "examples/primitives_basic.rs"
-required-features = ["alloc"]
+required-features = ["std"]
 
 [[example]]
 name = "service_config"
 path = "examples/service_config.rs"
-required-features = ["alloc"]
+required-features = ["std"]
 
 [lints]
 workspace = true

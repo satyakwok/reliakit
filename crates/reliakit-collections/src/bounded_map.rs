@@ -236,6 +236,7 @@ impl<K, V, const MIN: usize, const MAX: usize> From<BoundedMap<K, V, MIN, MAX>> 
 mod tests {
     use super::BoundedMap;
     use crate::CollectionError;
+    use alloc::vec;
 
     fn map_3() -> BoundedMap<&'static str, i32, 0, 3> {
         BoundedMap::new(alloc::vec![("a", 1), ("b", 2)]).unwrap()

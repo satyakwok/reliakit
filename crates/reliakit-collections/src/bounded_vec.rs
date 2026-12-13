@@ -201,6 +201,7 @@ impl<T, const MIN: usize, const MAX: usize> From<BoundedVec<T, MIN, MAX>> for Ve
 mod tests {
     use super::BoundedVec;
     use crate::CollectionError;
+    use alloc::vec;
 
     #[test]
     fn accepts_valid_length() {
