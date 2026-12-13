@@ -120,7 +120,7 @@ impl<'a> KeySet<'a> {
     }
 
     /// Removes every key and keeps the small set's buffer.
-    pub(super) fn clear(&mut self) {
+    fn clear(&mut self) {
         self.small.clear();
         self.large.clear();
     }

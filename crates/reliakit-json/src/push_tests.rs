@@ -223,6 +223,21 @@ fn every_split_point_agrees_with_parse() {
 }
 
 #[test]
+fn duplicate_keys_in_small_and_large_objects() {
+    for n in [1, 31, 32, 33, 40] {
+        let members: Vec<String> = (0..n).map(|i| format!("\"k{i}\":{i}")).collect();
+        let unique = format!("{{{}}}", members.join(","));
+        check(unique.as_bytes(), JsonLimits::default());
+        for dup in [0, n / 2, n - 1] {
+            let doc = format!("{{{},\"k{dup}\":0}}", members.join(","));
+            check(doc.as_bytes(), JsonLimits::default());
+            let run = run_events(doc.as_bytes(), JsonLimits::default(), &[3], Drain::EachFeed);
+            assert_eq!(run.result.unwrap_err().kind, JsonErrorKind::DuplicateKey);
+        }
+    }
+}
+
+#[test]
 fn bom_split_one_two_and_two_one() {
     let bom_error = failure(JsonErrorKind::InvalidUtf8, 0, 1, 1, "$");
     for sizes in [&[1, 2, usize::MAX][..], &[2, 1, usize::MAX], &[1], &[3]] {

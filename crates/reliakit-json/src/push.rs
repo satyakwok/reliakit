@@ -20,7 +20,7 @@
     clippy::arithmetic_side_effects
 )]
 
-use alloc::borrow::Cow;
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -28,7 +28,7 @@ use core::fmt;
 use crate::error::{JsonError, JsonErrorKind, JsonLimitKind, JsonPath, JsonPathSegment};
 use crate::limits::JsonLimits;
 use crate::number::{JsonNumber, is_valid_json_number};
-use crate::parse::{KeySet, decode_number, hex_value};
+use crate::parse::{decode_number, hex_value};
 use crate::value::{JsonObject, JsonValue};
 
 /// One step of a JSON document fed to a [`PushStreamer`].
@@ -193,9 +193,9 @@ pub struct PushStreamer {
     /// Open containers. For an array, the items so far.
     containers: Vec<(Container, usize)>,
     /// The keys of each open object.
-    keys: Vec<KeySet<'static>>,
+    keys: Vec<Keys>,
     /// Emptied key sets, reused by the next objects.
-    spare_keys: Vec<KeySet<'static>>,
+    spare_keys: Vec<Keys>,
     path: Vec<Segment>,
     /// The key whose value has not started yet.
     pending_key: Option<String>,
@@ -375,6 +375,47 @@ enum Token {
         text: String,
         escape: Escape,
     },
+}
+
+/// Objects with at most this many keys check duplicates by linear search.
+const SMALL_OBJECT_KEYS: usize = 32;
+
+/// The keys of one open object, to reject duplicates.
+///
+/// The same scheme as the parser's key set, but over `String`: a separate
+/// type keeps the parser's code, which shares no instance with this one,
+/// exactly as it was.
+#[derive(Default)]
+struct Keys {
+    small: Vec<String>,
+    large: BTreeSet<String>,
+}
+
+impl Keys {
+    /// Adds `key`. Returns `false` if it is already present.
+    fn insert(&mut self, key: &str) -> bool {
+        if self.large.is_empty() {
+            if self.small.iter().any(|k| k == key) {
+                return false;
+            }
+            if self.small.len() < SMALL_OBJECT_KEYS {
+                self.small.push(String::from(key));
+                return true;
+            }
+            self.large.extend(self.small.drain(..));
+        }
+        self.large.insert(String::from(key))
+    }
+
+    fn len(&self) -> usize {
+        self.small.len().saturating_add(self.large.len())
+    }
+
+    /// Removes every key and keeps the small buffer.
+    fn clear(&mut self) {
+        self.small.clear();
+        self.large.clear();
+    }
 }
 
 /// The live document.
@@ -1307,7 +1348,7 @@ impl PushStreamer {
         let Some(seen) = self.keys.last_mut() else {
             return Err(self.broken());
         };
-        if !seen.insert(Cow::Owned(text.clone())) {
+        if !seen.insert(&text) {
             return Err(self.fail(JsonErrorKind::DuplicateKey, start));
         }
         if seen.len() > self.limits.max_object_members() {
