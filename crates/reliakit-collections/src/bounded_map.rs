@@ -10,6 +10,20 @@ use core::mem;
 /// no hashing or ordering machinery, lookups are a linear scan, which is fine
 /// for the small, bounded sizes this type is meant for.
 ///
+/// # Complexity
+///
+/// Keys need only [`PartialEq`], so they are found by comparing:
+///
+/// - [`new`](Self::new) compares every pair of keys, `O(n²)`. At `n` near
+///   10,000 that is tens of milliseconds, and at 100,000 it is seconds.
+/// - [`get`](Self::get), [`get_mut`](Self::get_mut),
+///   [`contains_key`](Self::contains_key), [`insert`](Self::insert), and
+///   [`remove`](Self::remove) scan the entries, `O(n)`.
+///
+/// `n` is at most `MAX`. For untrusted input or a large `MAX`, prefer
+/// [`BoundedOrdMap`](crate::BoundedOrdMap) when `K: Ord`: `new` is
+/// `O(n log n)` and each operation `O(log n)`.
+///
 /// Mutations that would violate the bounds return a [`CollectionError`] instead
 /// of panicking. Construction rejects duplicate keys with
 /// [`CollectionError::Duplicate`].
@@ -83,6 +97,9 @@ impl<K: PartialEq, V, const MIN: usize, const MAX: usize> BoundedMap<K, V, MIN, 
     ///
     /// Returns an error if the bounds are invalid (`MIN > MAX`), the entry count
     /// is out of range, or two entries share a key.
+    ///
+    /// Compares every pair of keys, `O(n²)`: see [Complexity](Self#complexity).
+    /// A vector longer than `MAX` is rejected before any key is compared.
     pub fn new(entries: Vec<(K, V)>) -> CollectionResult<Self> {
         if MIN > MAX {
             return Err(CollectionError::InvalidBounds { min: MIN, max: MAX });

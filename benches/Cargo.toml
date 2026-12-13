@@ -1,6 +1,6 @@
 # Internal, unpublished benchmark harness. Zero third-party dependencies: it
-# times the serialization crates with std::time and std::hint::black_box, so it
-# does not pull in criterion or any other bench framework.
+# times reliakit crates with std::time and std::hint::black_box, so it does not
+# pull in criterion or any other bench framework.
 [package]
 name = "reliakit-benches"
 version = "0.0.0"
@@ -17,6 +17,12 @@ name = "serialization"
 path = "serialization.rs"
 harness = false
 
+[[bench]]
+name = "collections"
+path = "collections.rs"
+harness = false
+
 [dependencies]
+reliakit-collections = { path = "../crates/reliakit-collections" }
 reliakit-json = { path = "../crates/reliakit-json" }
 reliakit-codec = { path = "../crates/reliakit-codec" }
