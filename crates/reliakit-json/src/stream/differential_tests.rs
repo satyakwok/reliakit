@@ -114,7 +114,7 @@ fn assert_parse_limit(input: &[u8], limits: JsonLimits, kind: JsonLimitKind) {
 }
 
 /// Small limits so the fuzzer actually reaches every limit branch.
-fn tight_limits() -> JsonLimits {
+pub(crate) fn tight_limits() -> JsonLimits {
     JsonLimits::default()
         .with_max_depth(3)
         .with_max_array_items(2)
@@ -130,7 +130,7 @@ fn tight_limits() -> JsonLimits {
 // Corpora
 // ---------------------------------------------------------------------------
 
-const VALID: &[&[u8]] = &[
+pub(crate) const VALID: &[&[u8]] = &[
     b"[]",
     b"{}",
     b"[1]",
@@ -165,7 +165,7 @@ const VALID: &[&[u8]] = &[
     b"\"h\xC3\xA9llo \xE2\x82\xAC \xF0\x9D\x84\x9E\"", // 2, 3 and 4 byte scalars
 ];
 
-const INVALID: &[&[u8]] = &[
+pub(crate) const INVALID: &[&[u8]] = &[
     // structure
     b"",
     b"[",

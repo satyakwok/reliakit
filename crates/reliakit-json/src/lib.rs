@@ -94,6 +94,7 @@ mod number;
 mod parse;
 #[cfg(feature = "primitives")]
 mod primitives;
+mod push;
 mod stream;
 mod value;
 mod write;
@@ -113,6 +114,9 @@ pub use number::JsonNumber;
 pub use parse::{parse, parse_str, parse_with_limits};
 #[cfg(feature = "primitives")]
 pub use primitives::{JsonExtractError, JsonExtractErrorKind};
+pub use push::{PushEvent, PushStreamer};
+#[cfg(test)]
+mod push_tests;
 pub use stream::{JsonEvent, NumberToken, Streamer, StringToken};
 pub use value::{JsonMember, JsonObject, JsonValue};
 pub use write::{to_compact_string, to_compact_vec};

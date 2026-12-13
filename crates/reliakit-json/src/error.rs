@@ -84,6 +84,9 @@ pub enum JsonErrorKind {
     /// A number could not be represented as a finite IEEE-754 `f64` during
     /// canonical serialization (e.g. a magnitude that overflows to infinity).
     NonFiniteNumber,
+    /// [`PushStreamer::feed`](crate::PushStreamer::feed) was called after
+    /// [`PushStreamer::finish`](crate::PushStreamer::finish).
+    FeedAfterFinish,
 }
 
 /// One segment of a [`JsonPath`].
@@ -210,6 +213,7 @@ impl fmt::Display for JsonError {
             JsonErrorKind::InvalidNumber => "invalid number",
             JsonErrorKind::DuplicateKey => "duplicate object key",
             JsonErrorKind::TrailingData => "trailing data after JSON value",
+            JsonErrorKind::FeedAfterFinish => "input fed after finish",
             JsonErrorKind::LimitExceeded(limit) => {
                 write!(
                     f,

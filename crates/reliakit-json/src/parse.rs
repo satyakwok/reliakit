@@ -120,7 +120,7 @@ impl<'a> KeySet<'a> {
     }
 
     /// Removes every key and keeps the small set's buffer.
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         self.small.clear();
         self.large.clear();
     }
@@ -628,7 +628,7 @@ pub(super) fn decode_number(raw: &str) -> JsonNumber {
     JsonNumber::from_validated(raw.to_string())
 }
 
-fn hex_value(b: u8) -> Option<u16> {
+pub(super) fn hex_value(b: u8) -> Option<u16> {
     match b {
         b'0'..=b'9' => Some((b - b'0') as u16),
         b'a'..=b'f' => Some((b - b'a' + 10) as u16),

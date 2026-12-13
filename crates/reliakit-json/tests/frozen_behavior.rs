@@ -19,6 +19,13 @@
 //! RELIAKIT_JSON_BLESS=1 cargo test -p reliakit-json --test frozen_behavior
 //! ```
 
+#[path = "support/push_oracle.rs"]
+mod push_oracle;
+
+extern crate alloc;
+
+use reliakit_json as json;
+
 use std::fmt::Write as _;
 
 use reliakit_json::{
@@ -107,6 +114,7 @@ fn stream_summary(input: &[u8], limits: JsonLimits) -> String {
 /// The outcome of one input under one limit profile, and checks that every
 /// entry point that applies agrees.
 fn summary(input: &[u8], limits: JsonLimits) -> String {
+    push_oracle::check(input, limits);
     let parsed = parse_with_limits(input, limits);
     if limits == JsonLimits::default() {
         assert_eq!(parse(input), parsed, "parse vs parse_with_limits");

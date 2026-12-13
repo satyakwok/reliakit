@@ -777,4 +777,4 @@ mod state_machine_tests {
 }
 
 #[cfg(test)]
-mod differential_tests;
+pub(crate) mod differential_tests;
