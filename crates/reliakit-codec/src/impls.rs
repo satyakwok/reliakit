@@ -3,6 +3,9 @@
 use crate::format::{BOOL_FALSE, BOOL_TRUE, OPTION_NONE, OPTION_SOME, RESULT_ERR, RESULT_OK};
 use crate::{CanonicalDecode, CanonicalEncode, CodecError, DecodeSource, EncodeSink};
 
+#[cfg(feature = "alloc")]
+use crate::decode::internal::Internal;
+
 macro_rules! impl_int {
     ($ty:ty) => {
         impl CanonicalEncode for $ty {
@@ -146,9 +149,82 @@ impl<T: CanonicalEncode> CanonicalEncode for alloc::vec::Vec<T> {
 
 #[cfg(feature = "alloc")]
 impl<T: CanonicalDecode> CanonicalDecode for alloc::vec::Vec<T> {
+    // Inlined into the caller so that, as before the budget check was added,
+    // a slice-backed source stays in registers in the item loop. Without it
+    // decoding a `Vec<[u8; 32]>` was about 2.5 times slower.
+    #[inline]
     fn decode<R: DecodeSource + ?Sized>(reader: &mut R) -> Result<Self, CodecError> {
         let len = read_len(reader, "vector length does not fit usize")?;
-        T::decode_vec(reader, len)
+        // A source may bound the items that consume no input (see
+        // `SliceReader`): it refuses a count that cannot fit before any item
+        // is decoded, and settles the rest after.
+        let start = reader.remaining_len();
+        if let Err(most) = reader.admit_items(Internal(()), len) {
+            return Err(refuse_items::<T, R>(reader, most));
+        }
+        let items = T::decode_vec(reader, len)?;
+        reader.settle_items(Internal(()), start, len)?;
+        Ok(items)
+    }
+}
+
+/// Returns the error for a `Vec` count the source refused, having admitted at
+/// most `most` items.
+///
+/// Decodes only the first `most + 1` items. That fails exactly where decoding
+/// every declared item would (end of input, an invalid value), so the error is
+/// the one decoding reported before the source had a budget. Items that all
+/// consume input always fail here, since `most + 1` of them need more than
+/// the unread input. If those items all decode, too many of them consume no
+/// input. Either way the work is bounded by `most`, not by the declared count.
+///
+/// Kept out of line and run through [`Prefix`], so it is a separate
+/// instantiation of `decode_vec`: a second call to the same instantiation keeps
+/// the optimizer from inlining the one on the common path, which made decoding
+/// a `Vec<[u8; 32]>` about 2.5 times slower.
+#[cfg(feature = "alloc")]
+#[cold]
+#[inline(never)]
+fn refuse_items<T: CanonicalDecode, R: DecodeSource + ?Sized>(
+    reader: &mut R,
+    most: usize,
+) -> CodecError {
+    match T::decode_vec(&mut Prefix(reader), most.saturating_add(1)) {
+        Ok(_) => crate::decode::unbacked_items_exceeded(),
+        Err(error) => error,
+    }
+}
+
+/// Source that reads through to another one, for [`refuse_items`].
+///
+/// Forwards reads, `remaining_len`, and the budget methods, so nested
+/// collections keep spending the same budget. Only a
+/// [`SliceReader`](crate::SliceReader) refuses counts, and it accepts every
+/// `claim_len` and `claim_bytes`, so the defaults for those are the same.
+#[cfg(feature = "alloc")]
+struct Prefix<'a, R: ?Sized>(&'a mut R);
+
+#[cfg(feature = "alloc")]
+impl<R: DecodeSource + ?Sized> DecodeSource for Prefix<'_, R> {
+    fn read_exact(&mut self, out: &mut [u8]) -> Result<(), CodecError> {
+        self.0.read_exact(out)
+    }
+
+    fn remaining_len(&self) -> Option<usize> {
+        self.0.remaining_len()
+    }
+
+    fn admit_items(&mut self, token: Internal, len: usize) -> Result<(), usize> {
+        self.0.admit_items(token, len)
+    }
+
+    fn settle_items(
+        &mut self,
+        token: Internal,
+        start: Option<usize>,
+        len: usize,
+    ) -> Result<(), CodecError> {
+        self.0.settle_items(token, start, len)
     }
 }
 

@@ -29,6 +29,11 @@
 #    different function and stays fully mutated.
 #  - `DecodeSource::claim_bytes` -> `Ok(())`: same as above, for the provided
 #    default that accepts every byte length. Strictly equivalent.
+#  - `DecodeSource::admit_items` -> `Ok(())` and `DecodeSource::settle_items`
+#    -> `Ok(())`: the provided default bodies already are `Ok(())` (they admit
+#    and accept every count), so each mutant is the same function. Strictly
+#    equivalent. The overriding `SliceReader` methods are different functions
+#    and stay fully mutated.
 #  - `tests::assert_bytes` -> `()`: a helper inside the crate's own test module
 #    that asserts exact bytes and a roundtrip. Emptying it only removes
 #    assertions, and no test checks that a test helper asserts, so nothing can
@@ -37,5 +42,7 @@ exclude_re = [
     'replace && with \|\| in named_fields',
     'reliakit-codec/src/decode\.rs.*replace DecodeSource::claim_len -> Result<\(\), CodecError> with Ok\(\(\)\)',
     'reliakit-codec/src/decode\.rs.*replace DecodeSource::claim_bytes -> Result<\(\), CodecError> with Ok\(\(\)\)',
+    'reliakit-codec/src/decode\.rs.*replace DecodeSource::admit_items -> Result<\(\), usize> with Ok\(\(\)\)',
+    'reliakit-codec/src/decode\.rs.*replace DecodeSource::settle_items -> Result<\(\), CodecError> with Ok\(\(\)\)',
     'reliakit-codec/src/lib\.rs.*replace tests::assert_bytes with \(\)',
 ]

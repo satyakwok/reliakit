@@ -18,7 +18,10 @@ pub enum CodecErrorKind {
     WriteFailed,
     /// The reader failed for a reason other than end of input.
     ReadFailed,
-    /// A decoded length is over a caller-supplied decode limit.
+    /// A decoded length is over a decode limit: a caller-supplied
+    /// [`DecodeLimits`](crate::DecodeLimits) value, or the fixed bound a
+    /// [`SliceReader`](crate::SliceReader) puts on collection items that
+    /// consume no input.
     LimitExceeded,
 }
 
@@ -76,7 +79,7 @@ impl CodecError {
         Self::new(CodecErrorKind::WriteFailed, "failed to write encoded bytes")
     }
 
-    /// Decoded length is over a caller-supplied decode limit.
+    /// Decoded length is over a decode limit.
     pub const fn limit_exceeded(message: &'static str) -> Self {
         Self::new(CodecErrorKind::LimitExceeded, message)
     }
