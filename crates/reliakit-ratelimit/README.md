@@ -50,7 +50,7 @@ refill happens, nothing panics).
 
 ```toml
 [dependencies]
-reliakit-ratelimit = "1.0"
+reliakit-ratelimit = "1.1"
 ```
 
 This crate is `#![no_std]` with no required dependencies. It has one optional
@@ -100,11 +100,22 @@ gets throttled, and recovers.
 
 | Method | Purpose |
 |---|---|
-| `RateLimiter::new(capacity: u64, refill_amount: u64, refill_interval: u64) -> RateLimiter` | Construct a limiter (const fn). Starts full. |
+| `RateLimiter::try_new(capacity: u64, refill_amount: u64, refill_interval: u64) -> Result<RateLimiter, RateLimiterError>` | Construct a limiter (const fn). Starts full. Rejects a zero argument. |
+| `RateLimiter::new(capacity: u64, refill_amount: u64, refill_interval: u64) -> RateLimiter` | Construct a limiter (const fn). Starts full. Silently turns a zero argument into `1`. |
 | `try_acquire(now: u64, tokens: u64) -> bool` | Take `tokens` if available; consumes nothing on failure. |
 | `try_acquire_one(now: u64) -> bool` | Take a single token. |
 | `available(now: u64) -> u64` | Tokens available now, after refilling. |
 | `retry_after(now: u64, tokens: u64) -> Option<u64>` | Time until `tokens` are available (`Some(0)` if now; `None` if `tokens > capacity`). |
+
+Prefer `try_new` when the numbers come from configuration: a zero is usually a
+mistake, and `new` hides it by clamping it to `1`.
+
+```rust
+use reliakit_ratelimit::{RateLimiter, RateLimiterError};
+
+assert!(RateLimiter::try_new(10, 1, 100).is_ok());
+assert_eq!(RateLimiter::try_new(10, 1, 0), Err(RateLimiterError::ZeroRefillInterval));
+```
 
 Time is a plain `u64` tick in a unit you choose (milliseconds is typical), and
 `refill_interval`, every `now` and the result of `retry_after` use that same

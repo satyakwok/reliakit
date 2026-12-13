@@ -19,11 +19,17 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   are the ones `parse` returns for the same input: same kind, offset, line,
   column and JSON path. Includes a `stream` example
   (`cargo run -p reliakit-json --example stream`).
+- `reliakit-ratelimit`: `RateLimiter::try_new`, a `const fn` that returns
+  `RateLimiterError` (`#[non_exhaustive]`: `ZeroCapacity`, `ZeroRefillAmount`,
+  `ZeroRefillInterval`) for a zero argument instead of clamping it to `1`.
+  `RateLimiter::new` is unchanged; its documentation now states the clamping
+  and points to `try_new`.
 
 ### Changed
 
 - `reliakit-json` is now 1.1.0. The release carries the streaming parser above
   and the faster parser below.
+- `reliakit-ratelimit` is now 1.1.0, for `RateLimiter::try_new` above.
 - `reliakit-json`: `parse`, `parse_str`, `parse_with_limits` and `Streamer` are
   faster. Every input gives the same result as before: the same `JsonValue`
   for valid input, and the same error kind, offset, line, column and JSON path

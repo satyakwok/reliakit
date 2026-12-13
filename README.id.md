@@ -353,7 +353,7 @@ reliakit-retry       = "1.1"
 reliakit-bulkhead    = "1.1"
 reliakit-health      = "1.0"
 reliakit-circuit     = "1.1"
-reliakit-ratelimit   = "1.0"
+reliakit-ratelimit   = "1.1"
 reliakit-timeout     = "1.0"
 reliakit-core        = "1.0"
 reliakit-derive      = "1.1"
@@ -382,7 +382,7 @@ supported Rust version adalah **1.85**.
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | Kamu membatasi berapa operasi yang jalan sekaligus dan membuang sisanya. | Rilis (1.1) |
 | [`reliakit-health`](https://crates.io/crates/reliakit-health) | Status health + aggregator yang sadar-kritikalitas | Kamu mengekspos endpoint `/health`/`readyz` atau halaman status. | Rilis (1.0) |
 | [`reliakit-circuit`](https://crates.io/crates/reliakit-circuit) | State machine circuit breaker | Kamu mau berhenti memanggil dependency yang gagal. | Rilis (1.1) |
-| [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit) | Token-bucket rate limiter | Kamu membatasi seberapa sering sesuatu boleh terjadi. | Rilis (1.0) |
+| [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit) | Token-bucket rate limiter | Kamu membatasi seberapa sering sesuatu boleh terjadi. | Rilis (1.1) |
 | [`reliakit-timeout`](https://crates.io/crates/reliakit-timeout) | Deadline / budget waktu | Kamu melacak apakah sebuah budget sudah habis. | Rilis (1.0) |
 | [`reliakit-core`](https://crates.io/crates/reliakit-core) | Trait `Clock` bersama + clock | Kamu mau sumber waktu `u64` siap pakai untuk crate resilience. | Rilis (1.0) |
 | [`reliakit-derive`](https://crates.io/crates/reliakit-derive) | Macro derive untuk trait codec + JSON | Kamu mau `#[derive(...)]` daripada menulis encode/decode manual. | Rilis (1.1) |

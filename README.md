@@ -345,7 +345,7 @@ reliakit-retry       = "1.1"
 reliakit-bulkhead    = "1.1"
 reliakit-health      = "1.0"
 reliakit-circuit     = "1.1"
-reliakit-ratelimit   = "1.0"
+reliakit-ratelimit   = "1.1"
 reliakit-timeout     = "1.0"
 reliakit-core        = "1.0"
 reliakit-derive      = "1.1"
@@ -374,7 +374,7 @@ supported Rust version is **1.85**.
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | You cap how many operations run at once and shed the rest. | Published (1.1) |
 | [`reliakit-health`](https://crates.io/crates/reliakit-health) | Health status + criticality-aware aggregator | You expose a `/health`/`readyz` endpoint or status page. | Published (1.0) |
 | [`reliakit-circuit`](https://crates.io/crates/reliakit-circuit) | Circuit breaker state machine | You want to stop calling a failing dependency. | Published (1.1) |
-| [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit) | Token-bucket rate limiter | You cap how often something may happen. | Published (1.0) |
+| [`reliakit-ratelimit`](https://crates.io/crates/reliakit-ratelimit) | Token-bucket rate limiter | You cap how often something may happen. | Published (1.1) |
 | [`reliakit-timeout`](https://crates.io/crates/reliakit-timeout) | Deadlines / time budgets | You track whether a budget has run out. | Published (1.0) |
 | [`reliakit-core`](https://crates.io/crates/reliakit-core) | Shared `Clock` trait + clocks | You want a ready-made `u64` time source for the resilience crates. | Published (1.0) |
 | [`reliakit-derive`](https://crates.io/crates/reliakit-derive) | Derive macros for codec + JSON traits | You want `#[derive(...)]` instead of hand-writing encode/decode. | Published (1.1) |
