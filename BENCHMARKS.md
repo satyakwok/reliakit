@@ -64,6 +64,20 @@ Byte containers are encoded and decoded in bulk since `reliakit-codec` 1.2.
 Before that, on the same host, the four `Vec<u8>` and `Vec<[u8;32]>` workloads
 ran at 104.1, 123.5, 104.2 and 87.9 MiB/s.
 
+`reliakit-json` 1.1 parses faster with the same results. Median of three runs,
+interleaved with the 1.0 parser on the same busy host, so compare the columns
+with each other rather than with the figures above:
+
+| Workload | 1.0 | 1.1 |
+|---|---:|---:|
+| `json::parse` | 29.0 MiB/s | 58.4 MiB/s |
+| `json::parse mixed 1MiB` | 20.5 MiB/s | 29.4 MiB/s |
+| `json::parse long strings 1MiB` | 51.7 MiB/s | 162.0 MiB/s |
+| `json::parse numbers 1MiB` | 52.6 MiB/s | 55.7 MiB/s |
+| `json::parse small objects` | 17.5 MiB/s | 19.6 MiB/s |
+| `json::parse wide object 50k` | 10.7 MiB/s | 23.0 MiB/s |
+| `json::stream mixed 1MiB` | 43.0 MiB/s | 68.6 MiB/s |
+
 ## Why no criterion
 
 criterion is a third-party dependency, and the workspace forbids third-party

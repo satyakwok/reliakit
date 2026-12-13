@@ -20,6 +20,34 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   column and JSON path. Includes a `stream` example
   (`cargo run -p reliakit-json --example stream`).
 
+### Changed
+
+- `reliakit-json` is now 1.1.0. The release carries the streaming parser above
+  and the faster parser below.
+- `reliakit-json`: `parse`, `parse_str`, `parse_with_limits` and `Streamer` are
+  faster. Every input gives the same result as before: the same `JsonValue`
+  for valid input, and the same error kind, offset, line, column and JSON path
+  for invalid input. Every `JsonLimits` check, duplicate keys and the running
+  totals included, trips at the same point. What changed:
+  - Line and column are counted from the offset only when an error is built,
+    instead of being tracked for every byte. Whitespace and number tokens are
+    measured in one scan.
+  - A run of plain string text is checked against the limits and copied in one
+    step instead of one scalar at a time.
+  - Duplicate keys are found without copying keys. A key written without
+    escapes is compared in place in the input. Objects with up to 32 members
+    use a linear scan, larger ones an ordered set, so a wide object from
+    untrusted input stays `O(n log n)`. The JSON path of an error is decoded
+    from the input when the error is built, not copied for every member.
+
+  On the benchmark host (median of three interleaved runs), before and after:
+  a 1 MiB mixed document 20.5 to 29.4 MiB/s, 1 MiB of long strings 51.7 to
+  162.0 MiB/s, one object with 50,000 keys 10.7 to 23.0 MiB/s, 10,000 small
+  objects 17.5 to 19.6 MiB/s, 1 MiB of numbers 52.6 to 55.7 MiB/s, and
+  streaming the mixed document 43.0 to 68.6 MiB/s. Parse time is now mostly
+  spent allocating the owned `JsonValue` (one allocation per string, key and
+  number).
+
 ## reliakit-codec 1.2.0 - 2026-12-13
 
 ### Added

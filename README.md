@@ -337,7 +337,7 @@ reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
 reliakit-collections = "1.1"
 reliakit-codec       = "1.2"
-reliakit-json        = "1.0"
+reliakit-json        = "1.1"
 reliakit-csv         = "1.0"
 reliakit-chunk       = "0.1"
 reliakit-backoff     = "1.1"
@@ -366,7 +366,7 @@ supported Rust version is **1.85**.
 | [`reliakit-validate`](https://crates.io/crates/reliakit-validate) | Validation trait + error aggregation | You want to collect every field error at once. | Published (1.0) |
 | [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Bounded collection types | A collection must stay within a fixed size range. | Published (1.1) |
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Canonical binary encoding/decoding | You need deterministic bytes (cache keys, fixtures, framing). | Published (1.2) |
-| [`reliakit-json`](https://crates.io/crates/reliakit-json) | Strict, deterministic JSON + typed encode/decode | You parse untrusted JSON or need predictable output. | Published (1.0) |
+| [`reliakit-json`](https://crates.io/crates/reliakit-json) | Strict, deterministic JSON + typed encode/decode | You parse untrusted JSON or need predictable output. | Published (1.1) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | Strict, deterministic CSV + typed encode/decode | You parse untrusted CSV or need reproducible output. | Published (1.0) |
 | [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | You split data for deduplication, backup, or sync and need the same chunks every time. | Published (0.1) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Retry backoff delays + jitter | You retry an operation and want explicit spacing. | Published (1.1) |

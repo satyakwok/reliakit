@@ -345,7 +345,7 @@ reliakit-secret      = "1.0"
 reliakit-validate    = "1.0"
 reliakit-collections = "1.1"
 reliakit-codec       = "1.2"
-reliakit-json        = "1.0"
+reliakit-json        = "1.1"
 reliakit-csv         = "1.0"
 reliakit-chunk       = "0.1"
 reliakit-backoff     = "1.1"
@@ -374,7 +374,7 @@ supported Rust version adalah **1.85**.
 | [`reliakit-validate`](https://crates.io/crates/reliakit-validate) | Trait validation + agregasi error | Kamu mau mengumpulkan semua error field sekaligus. | Rilis (1.0) |
 | [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Tipe bounded collection | Sebuah collection harus tetap dalam rentang ukuran tetap. | Rilis (1.1) |
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Encoding/decoding binary kanonik | Kamu butuh byte deterministik (cache key, fixture, framing). | Rilis (1.2) |
-| [`reliakit-json`](https://crates.io/crates/reliakit-json) | JSON ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing JSON yang tidak terpercaya atau butuh output yang bisa diprediksi. | Rilis (1.0) |
+| [`reliakit-json`](https://crates.io/crates/reliakit-json) | JSON ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing JSON yang tidak terpercaya atau butuh output yang bisa diprediksi. | Rilis (1.1) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | CSV ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing CSV yang tidak terpercaya atau butuh output yang reproducible. | Rilis (1.0) |
 | [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | Kamu memecah data untuk deduplikasi, backup, atau sync dan butuh chunk yang sama setiap kali. | Rilis (0.1) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Delay retry backoff + jitter | Kamu me-retry sebuah operasi dan mau spacing yang eksplisit. | Rilis (1.1) |
