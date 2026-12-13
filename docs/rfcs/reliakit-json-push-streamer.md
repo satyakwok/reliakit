@@ -1,8 +1,7 @@
 # RFC: incremental push parsing in reliakit-json
 
-Status: Draft (not implemented). Decisions 1 to 7, 11 and 13 of section 15
-accepted on 2026-12-13; 8, 9, 10 and 12 are still open. No tracking issue:
-the pull request that adds this RFC tracks it.
+Status: Accepted on 2026-12-13, all decisions of section 15. No tracking
+issue: the pull request that adds this RFC tracks it.
 
 ## Summary
 
@@ -396,7 +395,7 @@ buffer runs out inside a token.
 | `{ } [ ] , :` | none (one byte, consumed whole) | none |
 | Literal | the word, the start position, how many of its bytes matched | none |
 | Number | the start position and the text so far (at most `max_number_bytes`) | none |
-| String or key | the start position, the decoded text so far (in the snapshot tree when enabled, else in the token), its decoded length, and the escape state below | none, except a split UTF-8 sequence |
+| String or key | the start position, the decoded text so far (in the token, which the event needs; with a snapshot, a string value's text is also appended to the tree), its decoded length, and the escape state below | none, except a split UTF-8 sequence |
 | Escape state | `Backslash`; `Hex { digits: 0..=3, value, high: Option<u16> }`; `AfterHigh(u16)`; `AfterHighBackslash(u16)` | none |
 | Split UTF-8 scalar | nothing: the scan stops before its lead byte and leaves it in the buffer | up to 3 bytes, once per chunk that does not complete it |
 
@@ -794,7 +793,7 @@ library is faster stay in the table.
 
 ## 15. Decisions
 
-Accepted on 2026-12-13:
+All accepted on 2026-12-13:
 
 1. **`advance`** is added (section 5.1). `feed` only buffers.
 2. **Snapshot constructor**: `with_snapshot(limits)`, not
@@ -813,21 +812,16 @@ Accepted on 2026-12-13:
 7. **Push checks over the `frozen_behavior.rs` inputs**: one call in `summary`
    to a new helper in the same file; `frozen_behavior.txt` stays byte for byte
    the same.
+8. **Test-only visibility**: `VALID`, `INVALID` and `tight_limits` become
+   `pub(crate)` and their module `pub(crate)` under `#[cfg(test)]`.
+9. **Clippy restriction lints in `src/push.rs`** (section 11).
+10. **Example name** `json_push_stream`.
 11. **Version mentions** go to `1.2` in the same change as `Cargo.toml`: the
     root `README.md` and `README.id.md` together, the crate `README.md`, and
     `skills/reliakit/SKILL.md`.
+12. **Benchmark extras**: partial-json-fixer both ways (section 13), and our
+    streamer with and without snapshot.
 13. **Tracking issue**: none. The RFC's pull request is enough.
-
-Still open, each with a recommendation:
-
-8. **Test-only visibility.** `VALID`, `INVALID` and `tight_limits` become
-   `pub(crate)` and their module `pub(crate)` under `#[cfg(test)]`.
-   Recommended: yes.
-9. **Clippy restriction lints in `src/push.rs`** (section 11). Recommended:
-   yes.
-10. **Example name** `json_push_stream`. Recommended: yes.
-12. **Benchmark extras.** Measure partial-json-fixer both ways (section 13),
-    and our streamer with and without snapshot. Recommended: yes.
 
 ## Verification done for this RFC
 
