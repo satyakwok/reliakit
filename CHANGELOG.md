@@ -35,6 +35,12 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   Property tests check that they behave like the `PartialEq` types on random
   input, and `benches/collections.rs` measures both at 1,000, 10,000, and
   100,000 elements.
+- `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
+  PRNG) over random text, corrupted documents, random records and typed rows.
+  It checks that reading never panics, that accepted records stay within the
+  `CsvLimits` they were read with and survive a write and a second read
+  unchanged, that error locations are valid, and that tighter limits only ever
+  reject. It found no bug, so behavior and the version are unchanged.
 
 ### Changed
 
