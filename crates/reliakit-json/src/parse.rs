@@ -163,6 +163,12 @@ impl<'a> Parser<'a> {
         b
     }
 
+    /// Skips `n` bytes that hold no newline.
+    fn advance(&mut self, n: usize) {
+        self.pos += n;
+        self.column += n;
+    }
+
     pub(super) fn skip_ws(&mut self) {
         while let Some(b) = self.peek() {
             if matches!(b, b' ' | b'\t' | b'\n' | b'\r') {
@@ -360,7 +366,35 @@ impl<'a> Parser<'a> {
         self.bump(); // consume opening '"'
         let mut decoded = 0usize; // always equal to what `out.len()` would be
 
-        loop {
+        // Each pass consumes at least one byte or returns, so the bound is
+        // never reached. It only stops a broken change from spinning forever.
+        for _ in self.pos..=self.input.len() {
+            // A run of plain text up to the next quote, backslash or control
+            // character decodes to itself, so it is checked and copied at once.
+            let rest = &self.input[self.pos..];
+            let run = rest
+                .iter()
+                .position(|&b| b == b'"' || b == b'\\' || b < 0x20)
+                .unwrap_or(rest.len());
+            if run > max_bytes - decoded {
+                // Report the limit where a scalar-by-scalar walk would: right
+                // after the scalar holding the first byte over the limit.
+                let over = self.pos + (max_bytes - decoded);
+                let tail = self.input[over + 1..]
+                    .iter()
+                    .take_while(|&&b| b & 0xC0 == 0x80)
+                    .count();
+                self.advance(over + 1 + tail - self.pos);
+                return Err(self.limit(limit_kind));
+            }
+            if let Some(o) = out.as_deref_mut() {
+                // The input is validated UTF-8 and a run ends at an ASCII byte
+                // or at the end, so it is whole scalars.
+                o.push_str(core::str::from_utf8(&rest[..run]).expect("validated UTF-8"));
+            }
+            decoded += run;
+            self.advance(run);
+
             match self.peek() {
                 None => return Err(self.error(JsonErrorKind::UnexpectedEof)),
                 Some(b'"') => {
@@ -378,28 +412,14 @@ impl<'a> Parser<'a> {
                     if let Some(o) = out.as_deref_mut() {
                         o.push(c);
                     }
-                }
-                Some(b) if b < 0x20 => {
-                    return Err(self.error(JsonErrorKind::UnescapedControlCharacter));
-                }
-                Some(b) => {
-                    let len = utf8_len(b);
-                    if let Some(o) = out.as_deref_mut() {
-                        // Input is validated UTF-8, so this slice is a whole scalar.
-                        let scalar = &self.input[self.pos..self.pos + len];
-                        o.push_str(core::str::from_utf8(scalar).expect("validated UTF-8"));
-                    }
-                    decoded += len;
-                    for _ in 0..len {
-                        self.bump();
+                    if decoded > max_bytes {
+                        return Err(self.limit(limit_kind));
                     }
                 }
-            }
-
-            if decoded > max_bytes {
-                return Err(self.limit(limit_kind));
+                Some(_) => return Err(self.error(JsonErrorKind::UnescapedControlCharacter)),
             }
         }
+        Err(self.error(JsonErrorKind::UnexpectedEof))
     }
 
     /// Decode mode: runs the walk and materializes the `String`.
@@ -549,18 +569,6 @@ pub(super) fn decode_string(raw: &[u8]) -> String {
 /// Decodes a number token that has already been validated by `scan_number`.
 pub(super) fn decode_number(raw: &str) -> JsonNumber {
     JsonNumber::from_validated(raw.to_string())
-}
-
-fn utf8_len(lead: u8) -> usize {
-    if lead < 0x80 {
-        1
-    } else if lead < 0xE0 {
-        2
-    } else if lead < 0xF0 {
-        3
-    } else {
-        4
-    }
 }
 
 fn hex_value(b: u8) -> Option<u16> {
