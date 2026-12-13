@@ -10,22 +10,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Added
 
-- `reliakit-ratelimit`: `RateLimiter::try_new`, a `const fn` that returns
-  `RateLimiterError` (`#[non_exhaustive]`: `ZeroCapacity`, `ZeroRefillAmount`,
-  `ZeroRefillInterval`) for a zero argument instead of clamping it to `1`.
-  `RateLimiter::new` is unchanged; its documentation now states the clamping
-  and points to `try_new`.
-- `reliakit-collections`: `BoundedOrdSet<T, MIN, MAX>` and
-  `BoundedOrdMap<K, V, MIN, MAX>`, the bounded set and map for `Ord` elements
-  and keys, behind the `alloc` feature. They have the bound rules, errors, and
-  operations of `BoundedSet` and `BoundedMap`, are backed by `BTreeSet` and
-  `BTreeMap`, and iterate in ascending order. `new` is `O(n log n)` instead of
-  `O(n²)` and each lookup, insert, or remove is `O(log n)` instead of `O(n)`:
-  building a set from 100,000 elements takes about 15 ms instead of about
-  2.6 s. Lookups also accept borrowed forms (`get("key")` for `String` keys).
-  Property tests check that they behave like the `PartialEq` types on random
-  input, and `benches/collections.rs` measures both at 1,000, 10,000, and
-  100,000 elements.
 - `reliakit-csv`: a dependency-free, deterministic in-test fuzzer (hand-written
   PRNG) over random text, corrupted documents, random records and typed rows.
   It checks that reading never panics, that accepted records stay within the
@@ -33,17 +17,27 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   unchanged, that error locations are valid, and that tighter limits only ever
   reject. It found no bug, so behavior and the version are unchanged.
 
+### Fixed
+
+- `reliakit-json`: the unit tests build and pass with `--no-default-features`
+  again. The test modules in `lib.rs`, `encode.rs` and `decode.rs` now import
+  `Vec` and `vec!` from `alloc`. CI runs this configuration. Library code is
+  unchanged.
+
+## reliakit-ratelimit 1.1.0 - 2026-12-13
+
+### Added
+
+- `reliakit-ratelimit`: `RateLimiter::try_new`, a `const fn` that returns
+  `RateLimiterError` (`#[non_exhaustive]`: `ZeroCapacity`, `ZeroRefillAmount`,
+  `ZeroRefillInterval`) for a zero argument instead of clamping it to `1`.
+  `RateLimiter::new` is unchanged; its documentation now states the clamping
+  and points to `try_new`.
+
+## reliakit-codec 1.3.0 - 2026-12-13
+
 ### Changed
 
-- `reliakit-collections` is now 1.2.0, for `BoundedOrdSet` and `BoundedOrdMap`
-  above.
-- `reliakit-collections`: the docs of `BoundedSet` and `BoundedMap` state their
-  complexity (`O(n²)` construction, `O(n)` lookup) and recommend
-  `BoundedOrdSet` and `BoundedOrdMap` for untrusted input or a large `MAX`.
-- `reliakit-ratelimit` is now 1.1.0, for `RateLimiter::try_new` above.
-- `reliakit-codec` is now 1.3.0, a minor release rather than a patch: the
-  fix below makes the helpers without limits reject some input they accepted
-  before.
 - **Behavior change** in `reliakit-codec`: decoding through a `SliceReader`
   (`decode_from_slice`, `decode_from_slice_exact`, or a `SliceReader` passed to
   `CanonicalDecode::decode` by hand) now fails with
@@ -60,10 +54,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Fixed
 
-- `reliakit-json`: the unit tests build and pass with `--no-default-features`
-  again. The test modules in `lib.rs`, `encode.rs` and `decode.rs` now import
-  `Vec` and `vec!` from `alloc`. CI runs this configuration. Library code is
-  unchanged.
 - `reliakit-codec`: decoding a `Vec` whose items consume no input, such as
   `Vec<[u8; 0]>` or a handwritten type with an empty encoding, no longer runs
   for as many items as the length prefix declares when no `DecodeLimits` are
@@ -76,6 +66,28 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   after that many items. Items that consume input are not counted: a `Vec` of
   them decodes, or fails with the same error, as before. Decoding speed is
   unchanged within benchmark noise.
+
+## reliakit-collections 1.2.0 - 2026-12-13
+
+### Added
+
+- `reliakit-collections`: `BoundedOrdSet<T, MIN, MAX>` and
+  `BoundedOrdMap<K, V, MIN, MAX>`, the bounded set and map for `Ord` elements
+  and keys, behind the `alloc` feature. They have the bound rules, errors, and
+  operations of `BoundedSet` and `BoundedMap`, are backed by `BTreeSet` and
+  `BTreeMap`, and iterate in ascending order. `new` is `O(n log n)` instead of
+  `O(n²)` and each lookup, insert, or remove is `O(log n)` instead of `O(n)`:
+  building a set from 100,000 elements takes about 15 ms instead of about
+  2.6 s. Lookups also accept borrowed forms (`get("key")` for `String` keys).
+  Property tests check that they behave like the `PartialEq` types on random
+  input, and `benches/collections.rs` measures both at 1,000, 10,000, and
+  100,000 elements.
+
+### Changed
+
+- `reliakit-collections`: the docs of `BoundedSet` and `BoundedMap` state their
+  complexity (`O(n²)` construction, `O(n)` lookup) and recommend
+  `BoundedOrdSet` and `BoundedOrdMap` for untrusted input or a large `MAX`.
 
 ## reliakit-json 1.1.0 - 2026-12-13
 
