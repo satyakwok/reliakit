@@ -54,7 +54,7 @@ leading zeros, malformed numbers, and anything exceeding the configured limits.
 
 ```toml
 [dependencies]
-reliakit-json = "1.1"
+reliakit-json = "1.2"
 ```
 
 This crate is `no_std`-compatible (`default-features = false`); the default
@@ -107,6 +107,8 @@ automatically; there is no implicitly unlimited entry point.
 | `Streamer` | Pull-based streaming parser (`new`, `next_event`, `decode_string`, `decode_number`) matching `parse` validation and limits. |
 | `JsonEvent` | Streamed event: container bounds, decoded `Key`, opaque string/number tokens, literals, and `Eof`. |
 | `StringToken` / `NumberToken` | Opaque validated string/number tokens; `span()` exposes the byte range in the input. |
+| `PushStreamer` | Push-based parser for input that arrives in chunks (`new`, `with_snapshot`, `feed`, `finish`, `next_event`, `advance`, `snapshot`). |
+| `PushEvent` | Owned event from `PushStreamer`, plus `NeedMoreData` when the input fed so far ends. |
 
 ## Streaming
 
@@ -154,6 +156,67 @@ loop {
     }
 }
 ```
+
+## Incremental parsing for LLM streaming
+
+An LLM streams a tool call a few bytes at a time. `PushStreamer` takes those
+chunks as they arrive, split anywhere (inside a key, an escape, or a UTF-8
+character), and keeps the document parsed so far. With `with_snapshot`, the
+arguments can be shown while they are still being written:
+
+```rust
+use reliakit_json::{JsonLimits, PushEvent, PushStreamer};
+
+let mut streamer = PushStreamer::with_snapshot(JsonLimits::default());
+streamer.feed(br#"{"path":"a.txt","content":"line 1\nli"#).unwrap();
+assert_eq!(streamer.advance().unwrap(), PushEvent::NeedMoreData);
+
+let doc = streamer.snapshot().unwrap().as_object().unwrap();
+assert_eq!(doc.get("content").unwrap().as_str(), Some("line 1\nli"));
+```
+
+It is the same strict parser, not a repair tool: invalid JSON is an error at
+the byte where it is found, never guessed into shape. Fed any chunks and then
+finished, it returns the events of `Streamer` and the error of `parse`, with
+the same offset, line, column and path. The one difference is that a byte
+`parse` rejects before parsing (invalid UTF-8, a byte-order mark, input over
+`max_input_bytes`) is reported when the parse reaches it, so an earlier error
+can win; the `PushStreamer` docs list each case. Each byte is examined a
+bounded number of times whatever the chunk sizes, so the total work is linear
+in the input length, and parsed bytes are dropped. See
+[`examples/push_stream.rs`](examples/push_stream.rs).
+
+### How it compares
+
+Time to stream a whole tool call, keeping a current partial value after
+every chunk. The libraries that repair partial JSON re-read the whole buffer
+after each chunk, so their time grows with the square of the document size;
+`PushStreamer` and json-stream-parser read each byte once.
+json-stream-parser is faster at 1-byte chunks on the 10 and 100 KiB
+documents. It is lenient, though: it
+accepts `te` as `true` and shows nested containers that are still open as
+`null`.
+
+| Document | Chunk | reliakit-json snapshot | reliakit-json events only | partial-json-fixer `fix_json_parse` | partial-json-fixer `fix_json` + serde_json | jsonrepair-rs + serde_json | json-stream-parser |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 KiB | 1 B | 0.121 ms | 0.107 ms | 1.349 ms | 4.960 ms | 9.540 ms | 0.110 ms |
+| 1 KiB | 5 B | 0.052 ms | 0.075 ms | 0.347 ms | 1.163 ms | 2.364 ms | 0.104 ms |
+| 1 KiB | 20 B | 0.028 ms | 0.018 ms | 0.107 ms | 0.266 ms | 0.360 ms | 0.069 ms |
+| 1 KiB | 50 B | 0.021 ms | 0.015 ms | 0.029 ms | 0.104 ms | 0.135 ms | 0.088 ms |
+| 10 KiB | 1 B | 1.102 ms | 1.066 ms | 119.2 ms | 384.3 ms | 529.9 ms | 0.945 ms |
+| 10 KiB | 5 B | 0.389 ms | 0.302 ms | 22.1 ms | 74.5 ms | 98.5 ms | 0.735 ms |
+| 10 KiB | 20 B | 0.213 ms | 0.130 ms | 5.092 ms | 20.1 ms | 30.8 ms | 0.842 ms |
+| 10 KiB | 50 B | 0.146 ms | 0.100 ms | 2.035 ms | 8.488 ms | 11.0 ms | 0.748 ms |
+| 100 KiB | 1 B | 12.0 ms | 14.6 ms | 10.93 s (3 runs) | 31.98 s (3 runs) | 48.83 s (3 runs) | 9.212 ms |
+| 100 KiB | 5 B | 3.769 ms | 3.019 ms | 1.94 s | 7.45 s (3 runs) | 11.68 s (3 runs) | 8.024 ms |
+| 100 KiB | 20 B | 1.862 ms | 1.286 ms | 541.9 ms | 1.93 s | 3.16 s (7 runs) | 8.481 ms |
+| 100 KiB | 50 B | 1.605 ms | 1.035 ms | 210.0 ms | 803.3 ms | 1.19 s | 7.615 ms |
+
+Median of up to 11 runs (fewer where a run takes seconds, as noted), each
+library given the same chunks, on a shared 6-vCPU AMD EPYC VM under load,
+rustc 1.100.1, release profile. The final value of every library was checked
+against `parse`. Setup, full source and the command are in
+[the RFC](../../docs/rfcs/reliakit-json-push-streamer.md#follow-up-filled-in-after-implementation).
 
 ## Typed encoding
 
@@ -214,7 +277,7 @@ escaping, and numbers use the shortest ECMAScript `Number.toString` form.
 
 ```toml
 [dependencies]
-reliakit-json = { version = "1.1", features = ["canonical"] }
+reliakit-json = { version = "1.2", features = ["canonical"] }
 ```
 
 ```rust
@@ -250,7 +313,7 @@ through a [`reliakit-primitives`](https://crates.io/crates/reliakit-primitives)
 validating constructor in one step. Failures carry the offending field's path.
 
 ```toml
-reliakit-json = { version = "1.1", features = ["primitives"] }
+reliakit-json = { version = "1.2", features = ["primitives"] }
 reliakit-primitives = "1.1"
 ```
 
@@ -275,7 +338,7 @@ The `validate` feature adds `JsonForm`, which collects every field failure into
 one `reliakit-validate` error instead of stopping at the first:
 
 ```toml
-reliakit-json = { version = "1.1", features = ["validate"] }
+reliakit-json = { version = "1.2", features = ["validate"] }
 reliakit-primitives = "1.1"
 ```
 
