@@ -30,7 +30,22 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 - `reliakit-json` is now 1.1.0. The release carries the streaming parser above
   and the faster parser below.
 - `reliakit-ratelimit` is now 1.1.0, for `RateLimiter::try_new` above.
-- `reliakit-codec` is now 1.2.1, for the fix below.
+- `reliakit-codec` is now 1.3.0, a minor release rather than a patch: the
+  fix below makes the helpers without limits reject some input they accepted
+  before.
+- **Behavior change** in `reliakit-codec`: decoding through a `SliceReader`
+  (`decode_from_slice`, `decode_from_slice_exact`, or a `SliceReader` passed to
+  `CanonicalDecode::decode` by hand) now fails with
+  `CodecErrorKind::LimitExceeded` ("too many collection items that consume no
+  input") once more than 1,048,576 `Vec` items that consume no input have been
+  decoded from that reader. 1.2 accepted such input, however slowly. Rejected
+  now, for example: one `Vec<[u8; 0]>` of 1,048,577 items, or two of 600,000
+  decoded one after the other from the same reader. Still accepted: anything
+  that decodes under the default `DecodeLimits`, every `Vec` whose items read
+  at least one byte each, the `*_with_limits` helpers and `LimitedReader`
+  (which apply only the `DecodeLimits` you pass), and custom `DecodeSource`
+  types. Encoded bytes do not change. If you need more such items, decode with
+  `decode_from_slice_with_limits` and limits that allow them.
 - `reliakit-json`: `parse`, `parse_str`, `parse_with_limits` and `Streamer` are
   faster. Every input gives the same result as before: the same `JsonValue`
   for valid input, and the same error kind, offset, line, column and JSON path
@@ -68,14 +83,11 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   optimizer cannot fold away that took about 4 s in a release build and minutes
   in a debug build. A `SliceReader`, which `decode_from_slice` and
   `decode_from_slice_exact` use, now accepts at most 1,048,576 such items in
-  total (the default `DecodeLimits::max_total_items`) and then fails with
-  `CodecErrorKind::LimitExceeded`. A count that cannot fit in the unread
-  input and that budget stops after that many items. Items that consume input
-  are not counted: a `Vec` of them decodes, or fails with the same error, as
-  before. Encoded bytes are unchanged, input that decodes under the default
-  limits still decodes without them, and the `*_with_limits` helpers and
-  `LimitedReader` are unchanged. Decoding speed is unchanged within benchmark
-  noise.
+  total (the default `DecodeLimits::max_total_items`), as described under
+  Changed. A count that cannot fit in the unread input and that budget stops
+  after that many items. Items that consume input are not counted: a `Vec` of
+  them decodes, or fails with the same error, as before. Decoding speed is
+  unchanged within benchmark noise.
 
 ## reliakit-codec 1.2.0 - 2026-12-13
 

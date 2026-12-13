@@ -76,21 +76,21 @@ platform-dependent.
 
 ```toml
 [dependencies]
-reliakit-codec = "1.2"
+reliakit-codec = "1.3"
 ```
 
 With optional `reliakit-primitives` integrations:
 
 ```toml
 [dependencies]
-reliakit-codec = { version = "1.2", features = ["primitives"] }
+reliakit-codec = { version = "1.3", features = ["primitives"] }
 ```
 
 For `no_std` with allocation:
 
 ```toml
 [dependencies]
-reliakit-codec = { version = "1.2", default-features = false, features = ["alloc"] }
+reliakit-codec = { version = "1.3", default-features = false, features = ["alloc"] }
 ```
 
 ## Core Concepts
