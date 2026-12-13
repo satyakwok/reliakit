@@ -184,7 +184,7 @@ the same offset, line, column and path. The one difference is that a byte
 can win; the `PushStreamer` docs list each case. Each byte is examined a
 bounded number of times whatever the chunk sizes, so the total work is linear
 in the input length, and parsed bytes are dropped. See
-[`examples/push_stream.rs`](examples/push_stream.rs).
+[`examples/push_stream.rs`](https://github.com/satyakwok/reliakit/blob/main/crates/reliakit-json/examples/push_stream.rs).
 
 ### How it compares
 
@@ -216,7 +216,7 @@ Median of up to 11 runs (fewer where a run takes seconds, as noted), each
 library given the same chunks, on a shared 6-vCPU AMD EPYC VM under load,
 rustc 1.100.1, release profile. The final value of every library was checked
 against `parse`. Setup, full source and the command are in
-[the RFC](../../docs/rfcs/reliakit-json-push-streamer.md#follow-up-filled-in-after-implementation).
+[the RFC](https://github.com/satyakwok/reliakit/blob/main/docs/rfcs/reliakit-json-push-streamer.md#follow-up-filled-in-after-implementation).
 
 ## Typed encoding
 
