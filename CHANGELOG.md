@@ -16,10 +16,30 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   misuse. A CI job builds and runs every Rust example in the references against
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
-- `reliakit-chunk` 0.2.0 (not yet released): a keyed mode, Chk-PHTE from
-  Truong, Merz, Scarlata, Günther, Paterson, "Breaking and Fixing
-  Content-Defined Chunking" (IACR ePrint 2025/558, section 4.2), for when chunk
-  sizes are visible to someone untrusted. New items: `KeyedConfig`,
+
+### Changed
+
+- `reliakit`: the `chunk` feature stays on `reliakit-chunk` 0.1, now taken
+  from crates.io because the workspace crate is 0.2.0. A follow-up moves it to
+  0.2 once `reliakit-chunk` 0.2.0 is published.
+
+### Fixed
+
+- `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
+  `reliakit-validate`: the tests build and pass with `--no-default-features
+  --features alloc`. The test modules of `BoundedMap`, `BoundedSet` and
+  `BoundedVec` import `vec!`, and those of `primitives` `net` and `text` import
+  `String` and `ToString`, from `alloc`. The `primitives` examples now require
+  the `std` feature they need (they declared `alloc`). CI runs this
+  configuration next to `reliakit-json`. Library code is unchanged.
+
+## reliakit-chunk 0.2.0 - 2026-12-16
+
+### Added
+
+- A keyed mode, Chk-PHTE from Truong, Merz, Scarlata, Günther, Paterson,
+  "Breaking and Fixing Content-Defined Chunking" (IACR ePrint 2025/558,
+  section 4.2), for when chunk sizes are visible to someone untrusted. New items: `KeyedConfig`,
   `KeyedConfigError`, `BITS_MIN`, `BITS_MAX`, `ChunkPrf`, `ChunkKey`,
   `ChunkKeyError`, `keyed_chunks`, `KeyedChunks`, `KeyedChunker` and
   `KeyedReadChunker` (`std`). The caller provides the block cipher (AES-128)
@@ -40,21 +60,8 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Changed
 
-- `reliakit`: the `chunk` feature stays on `reliakit-chunk` 0.1, now taken
-  from crates.io because the workspace crate is 0.2.0. A follow-up moves it to
-  0.2 once `reliakit-chunk` 0.2.0 is published.
-- `reliakit-chunk` README and docs: `GearTable::with_seed` is described as what
-  it is, one `u64` XORed into the gear table, and not a security feature.
-
-### Fixed
-
-- `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
-  `reliakit-validate`: the tests build and pass with `--no-default-features
-  --features alloc`. The test modules of `BoundedMap`, `BoundedSet` and
-  `BoundedVec` import `vec!`, and those of `primitives` `net` and `text` import
-  `String` and `ToString`, from `alloc`. The `primitives` examples now require
-  the `std` feature they need (they declared `alloc`). CI runs this
-  configuration next to `reliakit-json`. Library code is unchanged.
+- README and docs: `GearTable::with_seed` is described as what it is, one
+  `u64` XORed into the gear table, and not a security feature.
 
 ## reliakit-csv 1.0.1 - 2026-12-14
 
