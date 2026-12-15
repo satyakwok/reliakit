@@ -56,44 +56,36 @@ impl Engine {
         let (min, max, mask) = (config.min(), config.max(), config.mask());
         let (k, k_w) = key.poly();
         let mut blocks = [[0u8; 16]; BATCH];
-        let mut taken = 0usize;
+        // The first `min` bytes of a chunk are taken without hashing.
+        let skip = input.len().min(min.saturating_sub(self.len) as usize);
+        self.len += skip as u32;
+        if self.len == max {
+            return (skip, self.cut());
+        }
+        // From here on `min <= len < max`, or the input is used up.
+        let mut taken = skip;
         loop {
             let rest = input.get(taken..).unwrap_or_default();
             if rest.is_empty() {
                 return (taken, false);
             }
-            if self.len < min {
-                let skip = rest.len().min((min - self.len) as usize);
-                taken += skip;
-                self.len += skip as u32;
-                if self.len == max {
-                    return (taken, self.cut());
-                }
-                continue;
-            }
-            // min <= len < max: hash up to BATCH bytes, evaluate the positions
-            // whose new length stays below max.
+            // Hash up to BATCH bytes and evaluate the positions whose new
+            // length stays below `max`: all but the byte that reaches `max`.
             let room = (max - self.len) as usize;
             let ahead = rest.len().min(room).min(BATCH);
-            let mut evaluated = 0;
-            for (index, (&byte, block)) in
-                rest.iter().zip(blocks.iter_mut()).take(ahead).enumerate()
-            {
+            let evaluated = ahead.min(room - 1);
+            for (&byte, block) in rest.iter().zip(blocks.iter_mut()).take(evaluated) {
                 self.window.update(byte, k, k_w);
-                if index + 1 < room {
-                    *block = window::block(self.window.state());
-                    evaluated = index + 1;
-                }
+                *block = window::block(self.window.state());
             }
             let outputs = blocks.get_mut(..evaluated).unwrap_or_default();
-            // Only the byte that makes the chunk `max` long is not evaluated, so
-            // this is empty only when that byte is the only one here.
             if !outputs.is_empty() {
                 key.prf().eval_blocks(outputs);
             }
             if let Some(index) = outputs.iter().position(|out| window::is_cut(out, mask)) {
                 return (taken + index + 1, self.cut());
             }
+            // A byte left over reaches `max`; the chunk ends there unhashed.
             taken += ahead;
             self.len += ahead as u32;
             if self.len == max {
