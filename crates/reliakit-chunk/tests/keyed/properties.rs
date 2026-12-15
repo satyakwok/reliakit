@@ -334,7 +334,14 @@ fn every_position_from_min_plus_one_to_max_minus_one_is_evaluated_once() {
         assert_eq!(prf.0.swap(0, std::sync::atomic::Ordering::Relaxed), 1);
         let chunks = 5u64;
         let data = vec![9u8; (u64::from(max) * chunks) as usize];
-        let lens: Vec<usize> = keyed_chunks(&data, &key).map(|c| c.len()).collect();
+        // Every chunk is non-empty, so a scan that takes nothing fails here
+        // instead of looping.
+        let lens: Vec<usize> = keyed_chunks(&data, &key)
+            .map(|c| {
+                assert!(!c.is_empty());
+                c.len()
+            })
+            .collect();
         assert_eq!(lens, vec![max as usize; chunks as usize]);
         let calls = prf.0.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(
@@ -432,7 +439,10 @@ mod reader {
         let mut errors = 0;
         loop {
             match reader.next_chunk() {
-                Ok(Some(chunk)) => ends.push(chunk.offset() as usize + chunk.data().len()),
+                Ok(Some(chunk)) => {
+                    assert!(!chunk.data().is_empty());
+                    ends.push(chunk.offset() as usize + chunk.data().len());
+                }
                 Ok(None) => return (ends, errors),
                 Err(error) => {
                     assert_eq!(error.kind(), io::ErrorKind::Other);
@@ -491,7 +501,7 @@ mod reader {
         let mut reader = KeyedReadChunker::new(flaky, &key);
         let mut total = 0;
         while let Some(chunk) = reader.next_chunk().unwrap() {
-            assert!(chunk.data().len() <= 4096);
+            assert!(!chunk.data().is_empty() && chunk.data().len() <= 4096);
             total += chunk.data().len();
         }
         assert!(total >= data.len());
