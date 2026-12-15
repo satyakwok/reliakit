@@ -13,6 +13,11 @@ caf = "caf"
 
 # Translated docs are not English prose, so the English dictionary would flag
 # them. Exclude any `*.id.md` (Bahasa Indonesia) file.
-# `frozen_behavior.txt` is generated and full of hex hashes.
+# `frozen_behavior.txt` is generated and full of hex hashes, and so is
+# `reference_vectors.txt`.
 [files]
-extend-exclude = ["*.id.md", "crates/reliakit-json/tests/frozen_behavior.txt"]
+extend-exclude = [
+    "*.id.md",
+    "crates/reliakit-json/tests/frozen_behavior.txt",
+    "crates/reliakit-chunk/tests/keyed/reference_vectors.txt",
+]

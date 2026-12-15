@@ -34,3 +34,5 @@ homepage = "https://satyakwok.dev/projects/reliakit"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# Set by the constant-time CI job to keep the checked functions out of line.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(reliakit_ct_check)"] }
