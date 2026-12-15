@@ -25,7 +25,7 @@ allocation in the core, no dependencies, no unsafe code.
 
 ```toml
 [dependencies]
-reliakit-chunk = "0.1"
+reliakit-chunk = "0.2"
 ```
 
 ## When to use it

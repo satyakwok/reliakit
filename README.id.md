@@ -162,7 +162,7 @@ mengambil sebuah dependency kebanyakan tidak ada di sini:
 | Codec binary kanonik | `reliakit-codec` | `CanonicalEncode` / `CanonicalDecode`, decoding yang ketat |
 | JSON ketat | `reliakit-json` | Parser ketat + limit, output deterministik, `JsonEncode` / `JsonDecode` bertipe |
 | CSV ketat | `reliakit-csv` | Reader ketat dan dibatasi + writer deterministik, `CsvEncode` / `CsvDecode` bertipe |
-| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 dengan ukuran tervalidasi, chunker streaming tanpa alokasi, titik potong permanen |
+| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 dengan ukuran tervalidasi, chunker streaming tanpa alokasi, titik potong permanen, dan mode berkunci (ePrint 2025/558) dengan block cipher milikmu sendiri |
 | Resilience | `reliakit-backoff`, `reliakit-bulkhead`, `reliakit-circuit`, `reliakit-ratelimit`, `reliakit-timeout` | Retry backoff, concurrency limiter, circuit breaker, token-bucket rate limiter, deadline, semuanya clock-agnostic |
 | Helper retry | `reliakit-retry` | `RetryPolicy` + `retry` / `retry_with_sleep` / `retry_async`; runtime-agnostic, tidak pernah sleep secara internal |
 | Pelaporan health | `reliakit-health` | Status `Health` + aggregator yang sadar-kritikalitas untuk `/health`, probe, dan halaman status |
@@ -348,7 +348,7 @@ reliakit-collections = "1.2"
 reliakit-codec       = "1.3"
 reliakit-json        = "1.2"
 reliakit-csv         = "1.0"
-reliakit-chunk       = "0.1"
+reliakit-chunk       = "0.2"
 reliakit-backoff     = "1.1"
 reliakit-retry       = "1.1"
 reliakit-bulkhead    = "1.1"
@@ -388,7 +388,7 @@ npx skills add satyakwok/reliakit
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Encoding/decoding binary kanonik | Kamu butuh byte deterministik (cache key, fixture, framing). | Rilis (1.3) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | JSON ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing JSON yang tidak terpercaya atau butuh output yang bisa diprediksi. | Rilis (1.2) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | CSV ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing CSV yang tidak terpercaya atau butuh output yang reproducible. | Rilis (1.0) |
-| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | Kamu memecah data untuk deduplikasi, backup, atau sync dan butuh chunk yang sama setiap kali. | Rilis (0.1) |
+| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020, mode berkunci) | Kamu memecah data untuk deduplikasi, backup, atau sync dan butuh chunk yang sama setiap kali, atau ukuran chunk tidak boleh membocorkan isinya. | Rilis (0.2) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Delay retry backoff + jitter | Kamu me-retry sebuah operasi dan mau spacing yang eksplisit. | Rilis (1.1) |
 | [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Helper retry yang runtime-agnostic (sync + async) | Kamu me-retry operasi yang bisa gagal dan mau batas percobaan, backoff, dan classifier error tanpa memaksakan sebuah runtime. | Rilis (1.1) |
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | Kamu membatasi berapa operasi yang jalan sekaligus dan membuang sisanya. | Rilis (1.1) |

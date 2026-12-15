@@ -34,7 +34,7 @@ reliakit-circuit = { path = "../reliakit-circuit", version = "1", optional = tru
 reliakit-ratelimit = { path = "../reliakit-ratelimit", version = "1", optional = true, default-features = false }
 reliakit-timeout = { path = "../reliakit-timeout", version = "1", optional = true, default-features = false }
 reliakit-json = { path = "../reliakit-json", version = "1", optional = true, default-features = false }
-reliakit-chunk = { path = "../reliakit-chunk", version = "0.1", optional = true, default-features = false }
+reliakit-chunk = { path = "../reliakit-chunk", version = "0.2", optional = true, default-features = false }
 reliakit-derive = { path = "../reliakit-derive", version = "1", optional = true, default-features = false }
 reliakit-decide = { path = "../reliakit-decide", version = "1", optional = true, default-features = false }
 

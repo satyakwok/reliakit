@@ -158,7 +158,7 @@ dependency mostly aren't here:
 | Canonical binary codec | `reliakit-codec` | `CanonicalEncode` / `CanonicalDecode`, strict decoding |
 | Strict JSON | `reliakit-json` | Strict parser + limits, deterministic output, typed `JsonEncode` / `JsonDecode` |
 | Strict CSV | `reliakit-csv` | Strict, bounded reader + deterministic writer, typed `CsvEncode` / `CsvDecode` |
-| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 with validated sizes, a streaming chunker without allocation, permanent cut points |
+| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 with validated sizes, a streaming chunker without allocation, permanent cut points, and a keyed mode (ePrint 2025/558) with your own block cipher |
 | Resilience | `reliakit-backoff`, `reliakit-bulkhead`, `reliakit-circuit`, `reliakit-ratelimit`, `reliakit-timeout` | Retry backoff, concurrency limiter, circuit breaker, token-bucket rate limiter, deadlines, all clock-agnostic |
 | Retry helper | `reliakit-retry` | `RetryPolicy` + `retry` / `retry_with_sleep` / `retry_async`; runtime-agnostic, never sleeps internally |
 | Health reporting | `reliakit-health` | `Health` status + criticality-aware aggregator for `/health`, probes, and status pages |
@@ -340,7 +340,7 @@ reliakit-collections = "1.2"
 reliakit-codec       = "1.3"
 reliakit-json        = "1.2"
 reliakit-csv         = "1.0"
-reliakit-chunk       = "0.1"
+reliakit-chunk       = "0.2"
 reliakit-backoff     = "1.1"
 reliakit-retry       = "1.1"
 reliakit-bulkhead    = "1.1"
@@ -379,7 +379,7 @@ npx skills add satyakwok/reliakit
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Canonical binary encoding/decoding | You need deterministic bytes (cache keys, fixtures, framing). | Published (1.3) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | Strict, deterministic JSON + typed encode/decode | You parse untrusted JSON or need predictable output. | Published (1.2) |
 | [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | Strict, deterministic CSV + typed encode/decode | You parse untrusted CSV or need reproducible output. | Published (1.0) |
-| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | You split data for deduplication, backup, or sync and need the same chunks every time. | Published (0.1) |
+| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020, keyed mode) | You split data for deduplication, backup, or sync and need the same chunks every time, or chunk sizes must not reveal the content. | Published (0.2) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Retry backoff delays + jitter | You retry an operation and want explicit spacing. | Published (1.1) |
 | [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Runtime-agnostic retry helper (sync + async) | You retry fallible operations and want attempt limits, backoff, and an error classifier without forcing a runtime. | Published (1.1) |
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | You cap how many operations run at once and shed the rest. | Published (1.1) |
