@@ -307,6 +307,38 @@ jobs:
             python3 .github/scripts/ct_check.py "$arch" "$asm"
           done
 
+  # The AES-128 example of the keyed mode lives in its own workspace because it
+  # depends on third-party crates. Build, lint, test and run it here, so the
+  # example and the README copy of it (checked by its tests) stay correct.
+  chunk-keyed-aes:
+    name: Keyed chunking AES example
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/chunk-keyed-aes
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustc --version
+
+      - name: Check formatting
+        run: cargo fmt -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test (vectors with real AES, README copy)
+        run: cargo test --locked
+
+      - name: Run
+        run: cargo run --release --locked
+
   no-third-party-deps:
     name: Zero dependencies
     runs-on: ubuntu-latest

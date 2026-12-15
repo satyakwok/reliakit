@@ -25,6 +25,7 @@ members = [
 exclude = [
     "bench/partial-json-compare",
     "bench/chunk-keyed",
+    "examples/chunk-keyed-aes",
 ]
 resolver = "3"
 

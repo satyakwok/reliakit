@@ -43,8 +43,13 @@ fn main() -> Result<(), reliakit_chunk::ChunkConfigError> {
 ```
 
 Hash each chunk with a content hash of the project's choice and store it only
-when the hash is new. Not a cryptographic primitive: do not rely on it to hide
-chunk boundaries from an attacker. Version is 0.1, so expect API changes.
+when the hash is new. The FastCDC mode is not a cryptographic primitive, and
+`GearTable::with_seed` is not a security feature. When chunk sizes are visible
+to someone untrusted, use the keyed mode (`KeyedConfig`, `ChunkKey`,
+`keyed_chunks`): it needs a block cipher from an audited crate, such as AES-128
+from `aes`, passed through the `ChunkPrf` trait, and two secret keys derived
+with a KDF. See the crate README for the example and how much data one key
+should cover. Version is 0.2, so expect API changes.
 
 ## Explainable decisions (reliakit-decide)
 
