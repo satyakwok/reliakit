@@ -269,6 +269,44 @@ jobs:
       - name: Test reliakit-chunk on i686 (no default features)
         run: cargo test -p reliakit-chunk --no-default-features --target i686-unknown-linux-gnu --locked
 
+  # The keyed mode of reliakit-chunk computes its polynomial hash without
+  # branches on the key or the data. `--cfg reliakit_ct_check` keeps the field
+  # functions, the rolling update and the block encoding out of line so they
+  # can be found in the assembly, and the static relocation model makes their
+  # calls direct. The script fails on any conditional branch in them, or any
+  # call to code outside them.
+  constant-time:
+    name: Constant-time check (reliakit-chunk keyed mode)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust stable with the aarch64 target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-unknown-none
+          rustc --version
+
+      - name: Self-test the checker
+        run: python3 .github/scripts/ct_check.py self-test
+
+      - name: Check x86_64 and aarch64
+        env:
+          RUSTFLAGS: --cfg reliakit_ct_check -C relocation-model=static
+          CARGO_TARGET_DIR: target/ct
+        run: |
+          for pair in x86_64:x86_64-unknown-linux-gnu aarch64:aarch64-unknown-none; do
+            arch="${pair%%:*}"
+            target="${pair#*:}"
+            cargo rustc -p reliakit-chunk --lib --release --no-default-features \
+              --target "$target" --locked -- --emit asm
+            asm="$(find "target/ct/$target" -name 'reliakit_chunk-*.s' | head -n 1)"
+            python3 .github/scripts/ct_check.py "$arch" "$asm"
+          done
+
   no-third-party-deps:
     name: Zero dependencies
     runs-on: ubuntu-latest
