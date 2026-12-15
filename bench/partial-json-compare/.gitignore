@@ -1,0 +1,3 @@
+/target
+# Output of `cargo run --release > results.md`.
+/results.md
