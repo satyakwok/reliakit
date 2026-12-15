@@ -345,16 +345,21 @@ mod tests {
 
     #[test]
     fn zero_key_is_checked_before_the_cipher() {
-        struct Panics;
-        impl ChunkPrf for Panics {
-            fn eval(&self, _: &[u8; 16]) -> [u8; 16] {
-                panic!("cipher called")
+        struct Counting(core::cell::Cell<u32>);
+        impl ChunkPrf for Counting {
+            fn eval(&self, block: &[u8; 16]) -> [u8; 16] {
+                self.0.set(self.0.get() + 1);
+                block.map(|b| !b)
             }
         }
+        let cipher = Counting(core::cell::Cell::new(0));
         assert_eq!(
-            ChunkKey::new(&config(), [0; 16], Panics).unwrap_err(),
+            ChunkKey::new(&config(), [0; 16], &cipher).unwrap_err(),
             ChunkKeyError::ZeroPolyKey
         );
+        assert_eq!(cipher.0.get(), 0, "the cipher must not run for a zero key");
+        assert!(ChunkKey::new(&config(), [1; 16], &cipher).is_ok());
+        assert_eq!(cipher.0.get(), 1);
     }
 
     #[test]
