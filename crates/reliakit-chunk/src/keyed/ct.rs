@@ -33,6 +33,11 @@ mod tests {
     use std::string::String;
     use std::vec::Vec;
 
+    /// The file as checked out, with Windows line endings made `\n`.
+    fn source(text: &str) -> String {
+        text.replace("\r\n", "\n")
+    }
+
     /// The code before the end marker, without comments and attributes.
     fn code(source: &str) -> String {
         let end = source
@@ -56,7 +61,7 @@ mod tests {
 
     #[test]
     fn field_has_no_branches_loops_indexing_or_early_exits() {
-        let code = code(include_str!("field.rs"));
+        let code = code(&source(include_str!("field.rs")));
         for word in words(&code) {
             assert!(!FORBIDDEN_WORDS.contains(&word), "`{word}` in field.rs");
         }
@@ -76,7 +81,7 @@ mod tests {
 
     #[test]
     fn window_update_and_block_have_no_branches() {
-        let source = include_str!("window.rs");
+        let source = &source(include_str!("window.rs"));
         // `update` is a method (closes at 4 spaces), `block` a free function.
         for (name, end) in [("fn update", "\n    }\n"), ("fn block", "\n}\n")] {
             let body = code(body(source, name, end));
@@ -93,6 +98,14 @@ mod tests {
         for (at, _) in update.match_indices('[') {
             assert_eq!(&update[at..at + 6], "[slot]", "unexpected index in update");
         }
+    }
+
+    #[test]
+    fn crlf_sources_are_scanned_like_lf_ones() {
+        let lf = include_str!("window.rs").replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(source(&crlf), lf);
+        assert_eq!(code(&source(&crlf)), code(&lf));
     }
 
     #[test]
