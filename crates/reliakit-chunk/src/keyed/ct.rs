@@ -7,9 +7,10 @@
 //! the compiled code (`.github/scripts/ct_check.py`).
 
 /// Entry points that make the compiler emit the checked functions as separate
-/// symbols. Compiled only with `--cfg reliakit_ct_check`, which the CI job
-/// sets; never part of the public API.
-#[cfg(reliakit_ct_check)]
+/// symbols. Exported only with `--cfg reliakit_ct_check`, which the CI job
+/// sets, and never part of the public API. Also compiled for tests, which check
+/// what they compute.
+#[cfg(any(test, reliakit_ct_check))]
 pub mod symbols {
     use super::super::{field, window};
 
@@ -106,6 +107,24 @@ mod tests {
         let crlf = lf.replace('\n', "\r\n");
         assert_eq!(source(&crlf), lf);
         assert_eq!(code(&source(&crlf)), code(&lf));
+    }
+
+    #[test]
+    fn the_symbols_compute_the_checked_functions() {
+        use super::super::field::P;
+        use super::symbols::{field_ops, window_ops};
+        // (a * b - b) + (wide mod p), all mod p.
+        let (a, b, wide) = (P - 2, 12_345_678_901, u128::MAX - 7);
+        let p = P as u128;
+        let expected = ((a as u128 * b as u128 % p + p - b as u128) % p + wide % p) % p;
+        assert_eq!(field_ops(a, b, wide) as u128, expected);
+        // One byte from Init: u = byte. Two bytes: u = b0 k + b1.
+        assert_eq!(
+            window_ops(&[7], 3, 1),
+            [7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(window_ops(&[2, 5], 3, 1)[0], 11);
+        assert_eq!(window_ops(&[], 3, 1), [0; 16]);
     }
 
     #[test]
