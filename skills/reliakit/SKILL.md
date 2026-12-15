@@ -76,7 +76,7 @@ or the umbrella crate with one feature per crate, reached as `reliakit::<name>`:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["retry", "backoff", "circuit", "ratelimit", "timeout"] }
+reliakit = { version = "1.3", features = ["retry", "backoff", "circuit", "ratelimit", "timeout"] }
 ```
 
 For `no_std`, set `default-features = false` and enable `alloc` where the crate

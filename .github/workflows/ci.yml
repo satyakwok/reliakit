@@ -411,11 +411,6 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # The script builds offline. reliakit takes reliakit-chunk 0.1 from
-      # crates.io until 0.2 is published, so fetch the locked registry crates.
-      - name: Fetch registry dependencies
-        run: cargo fetch --locked
-
       # Every rust block in skills/reliakit/references is built as an example of
       # a throwaway crate in target/ that depends on the workspace crates by
       # path, then run. Blocks that use tokio are skipped. The skill's checker

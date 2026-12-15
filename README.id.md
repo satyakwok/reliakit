@@ -324,7 +324,7 @@ aktifkan hanya bagian yang kamu mau:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.3", features = ["ratelimit", "secret"] }
 ```
 
 ```rust

@@ -17,12 +17,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
 
-### Changed
-
-- `reliakit`: the `chunk` feature stays on `reliakit-chunk` 0.1, now taken
-  from crates.io because the workspace crate is 0.2.0. A follow-up moves it to
-  0.2 once `reliakit-chunk` 0.2.0 is published.
-
 ### Fixed
 
 - `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
@@ -32,6 +26,14 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `String` and `ToString`, from `alloc`. The `primitives` examples now require
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
+
+## reliakit 1.3.0 - 2026-12-16
+
+### Changed
+
+- The `chunk` feature now depends on `reliakit-chunk` 0.2, so
+  `reliakit::chunk` also offers the keyed mode. The FastCDC items and their
+  cut points are unchanged.
 
 ## reliakit-chunk 0.2.0 - 2026-12-16
 
