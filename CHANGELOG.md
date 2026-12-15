@@ -19,9 +19,9 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Changed
 
-- `reliakit`: the `chunk` feature stays on `reliakit-chunk` 0.1, now taken
-  from crates.io because the workspace crate is 0.2.0. A follow-up moves it to
-  0.2 once `reliakit-chunk` 0.2.0 is published.
+- `reliakit`: the `chunk` feature now depends on `reliakit-chunk` 0.2, so
+  `reliakit::chunk` also offers the keyed mode. The FastCDC items and their
+  cut points are unchanged.
 
 ### Fixed
 

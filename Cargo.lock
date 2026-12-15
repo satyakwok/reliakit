@@ -8,7 +8,7 @@ version = "1.2.0"
 dependencies = [
  "reliakit-backoff",
  "reliakit-bulkhead",
- "reliakit-chunk 0.1.0",
+ "reliakit-chunk",
  "reliakit-circuit",
  "reliakit-codec",
  "reliakit-collections",
@@ -42,12 +42,6 @@ dependencies = [
 [[package]]
 name = "reliakit-bulkhead"
 version = "1.1.0"
-
-[[package]]
-name = "reliakit-chunk"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8f3d0acca8a9a4f43db7f8a1c214e71b96c7919c3fb1a28e822d609485be39d"
 
 [[package]]
 name = "reliakit-chunk"
