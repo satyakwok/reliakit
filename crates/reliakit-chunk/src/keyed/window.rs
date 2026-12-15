@@ -15,7 +15,8 @@ pub(crate) const WINDOW: usize = 64;
 #[derive(Clone)]
 pub(crate) struct Window {
     ring: [u8; WINDOW],
-    /// Where the next byte goes, `0..64`.
+    /// Bytes taken so far, modulo 256. The next byte goes to slot
+    /// `next % 64`; 256 is a multiple of 64, so wrapping keeps the order.
     next: u8,
     /// `u`, canonical in `0..p`.
     state: u64,
@@ -45,7 +46,7 @@ impl Window {
         let incoming = field::sub(u64::from(byte), field::mul(u64::from(old), k_w));
         self.state = field::add(field::mul(self.state, k), incoming);
         self.ring[slot] = byte;
-        self.next = (self.next + 1) & 63;
+        self.next = self.next.wrapping_add(1);
     }
 
     /// The current `u`.
