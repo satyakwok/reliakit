@@ -16,6 +16,35 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   misuse. A CI job builds and runs every Rust example in the references against
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
+- `reliakit-chunk` 0.2.0 (not yet released): a keyed mode, Chk-PHTE from
+  Truong, Merz, Scarlata, Günther, Paterson, "Breaking and Fixing
+  Content-Defined Chunking" (IACR ePrint 2025/558, section 4.2), for when chunk
+  sizes are visible to someone untrusted. New items: `KeyedConfig`,
+  `KeyedConfigError`, `BITS_MIN`, `BITS_MAX`, `ChunkPrf`, `ChunkKey`,
+  `ChunkKeyError`, `keyed_chunks`, `KeyedChunks`, `KeyedChunker` and
+  `KeyedReadChunker` (`std`). The caller provides the block cipher (AES-128)
+  through `ChunkPrf`; the crate has no cipher code and stays dependency-free.
+  Per-byte hash values and cut decisions match the authors' reference code
+  (secure-kcdc commit f3d9c50) on vectors generated outside the workspace.
+  Keys whose cipher cuts on the empty window are rejected, which the paper
+  does not do; the RFC `docs/rfcs/reliakit-chunk-keyed.md` gives the cost in
+  the bound. The keyed mode is much slower than the FastCDC mode; see
+  `bench/chunk-keyed`. The FastCDC mode, `GearTable::with_seed` and all of
+  their cut points are unchanged.
+- `examples/chunk-keyed-aes`: the AES-128 example of the keyed mode, in its own
+  workspace (it depends on `aes`, `hkdf` and `sha2`). CI builds, tests and
+  runs it, and checks that the `reliakit-chunk` README shows it exactly.
+- CI: a constant-time job that compiles the keyed mode's field arithmetic,
+  rolling update and block encoding for x86_64 and aarch64 and fails on any
+  conditional branch in them (`.github/scripts/ct_check.py`).
+
+### Changed
+
+- `reliakit`: the `chunk` feature stays on `reliakit-chunk` 0.1, now taken
+  from crates.io because the workspace crate is 0.2.0. A follow-up moves it to
+  0.2 once `reliakit-chunk` 0.2.0 is published.
+- `reliakit-chunk` README and docs: `GearTable::with_seed` is described as what
+  it is, one `u64` XORed into the gear table, and not a security feature.
 
 ### Fixed
 

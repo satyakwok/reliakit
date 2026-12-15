@@ -1,0 +1,20 @@
+# The AES-128 example of reliakit-chunk's keyed mode, shown in its README.
+# Not part of the reliakit workspace and never published: it depends on
+# third-party crates (aes, hkdf, sha2), which reliakit itself must not. CI
+# builds, runs and tests it on every pull request.
+[package]
+name = "chunk-keyed-aes"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+# Its own workspace, so the repository's workspace, Cargo.lock and
+# zero-dependency checks never see this crate.
+[workspace]
+
+[dependencies]
+reliakit-chunk = { path = "../../crates/reliakit-chunk" }
+aes = "=0.8.4"
+hkdf = "=0.12.4"
+sha2 = "=0.10.9"

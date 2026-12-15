@@ -1,0 +1,22 @@
+# Throughput of reliakit-chunk's keyed mode against its FastCDC mode and the
+# fastcdc crate with a seed. Not part of the reliakit workspace, never
+# published, not built by CI: it depends on third-party crates, which reliakit
+# itself must not. See README.md.
+[package]
+name = "chunk-keyed-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace, so the repository's workspace, Cargo.lock and
+# zero-dependency checks never see this crate.
+[workspace]
+
+[dependencies]
+reliakit-chunk = { path = "../../crates/reliakit-chunk" }
+# The versions that produced the numbers in README.md.
+aes = "=0.8.4"
+fastcdc = "=5.0.0"
+
+[profile.release]
+codegen-units = 1

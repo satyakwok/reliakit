@@ -1,6 +1,6 @@
 [package]
 name = "reliakit-chunk"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/reliakit-chunk"
 readme = "README.md"
-description = "Content-defined chunking (FastCDC 2020) with validated configuration, a streaming chunker without allocation, and permanent cut points. no_std and zero-dependency."
+description = "Content-defined chunking (FastCDC 2020, and a keyed mode from ePrint 2025/558 with your own block cipher) with validated configuration, a streaming chunker without allocation, and permanent cut points. no_std and zero-dependency."
 keywords = ["chunking", "fastcdc", "deduplication", "no-std", "reliability"]
 categories = ["algorithms", "no-std", "no-std::no-alloc"]
 
@@ -17,7 +17,8 @@ all-features = true
 
 [features]
 default = ["std"]
-# Enables `ReadChunker`, the `std::io::Read` adapter. Everything else is `core`.
+# Enables `ReadChunker` and `KeyedReadChunker`, the `std::io::Read` adapters,
+# and `ChunkPrf` for `Box`, `Rc` and `Arc`. Everything else is `core`.
 std = []
 
 [dependencies]
