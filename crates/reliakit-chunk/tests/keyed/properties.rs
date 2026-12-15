@@ -304,3 +304,196 @@ fn finish_and_empty_pushes() {
     assert_eq!(iter.next(), None);
     assert_eq!(iter.size_hint(), (0, Some(0)));
 }
+
+/// Counts calls and never cuts, except that it answers the empty window too.
+struct CountingNeverCuts(std::sync::atomic::AtomicU64);
+
+impl ChunkPrf for CountingNeverCuts {
+    fn eval(&self, _: &[u8; 16]) -> [u8; 16] {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        [0xFF; 16]
+    }
+}
+
+#[test]
+fn every_position_from_min_plus_one_to_max_minus_one_is_evaluated_once() {
+    // With no cut, a chunk of `max` bytes evaluates lengths min + 1 to
+    // max - 1: `max - min - 1` cipher calls. Length `min` (the empty window)
+    // is checked once in `ChunkKey::new`, and length `max` ends the chunk
+    // without a decision.
+    for (min, max) in [
+        (64u32, 1024u32),
+        (100, 1100),
+        (1024, 1024),
+        (64, 1041),
+        (1000, 1041),
+    ] {
+        let config = KeyedConfig::new(min, max, 8).unwrap();
+        let prf = CountingNeverCuts(std::sync::atomic::AtomicU64::new(0));
+        let key = ChunkKey::new(&config, [3; 16], &prf).unwrap();
+        assert_eq!(prf.0.swap(0, std::sync::atomic::Ordering::Relaxed), 1);
+        let chunks = 5u64;
+        let data = vec![9u8; (u64::from(max) * chunks) as usize];
+        let lens: Vec<usize> = keyed_chunks(&data, &key).map(|c| c.len()).collect();
+        assert_eq!(lens, vec![max as usize; chunks as usize]);
+        let calls = prf.0.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(
+            calls,
+            chunks * u64::from(max - min).saturating_sub(1),
+            "{min} {max}"
+        );
+        // Pushing one byte at a time evaluates the same positions.
+        prf.0.store(0, std::sync::atomic::Ordering::Relaxed);
+        let every: Vec<usize> = (1..data.len()).collect();
+        assert_eq!(streamed(&data, &key, &every).len(), chunks as usize);
+        assert_eq!(prf.0.load(std::sync::atomic::Ordering::Relaxed), calls);
+    }
+}
+
+#[test]
+fn chunks_shorter_than_min_are_only_the_last() {
+    let config = KeyedConfig::new(300, 2000, 8).unwrap();
+    let key = test_key(&config, 21);
+    for len in [1usize, 299, 300, 301] {
+        let data = random_bytes(len as u64, len);
+        assert_eq!(one_shot(&data, &key), vec![len], "len {len}");
+        assert_eq!(streamed(&data, &key, &[len / 2]), vec![len]);
+    }
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn iterator_and_reader_debug_show_position_only() {
+    let key = test_key(&config(), 22);
+    let data = random_bytes(23, 5000);
+    let mut iter = keyed_chunks(&data, &key);
+    assert_eq!(
+        format!("{iter:?}"),
+        "KeyedChunks { offset: 0, remaining: 5000, .. }"
+    );
+    let first = iter.next().unwrap();
+    assert_eq!(
+        format!("{iter:?}"),
+        format!(
+            "KeyedChunks {{ offset: {}, remaining: {}, .. }}",
+            first.len(),
+            5000 - first.len()
+        )
+    );
+    let mut reader = reliakit_chunk::KeyedReadChunker::new(&data[..], &key);
+    let text =
+        "KeyedReadChunker { config: KeyedConfig { min: 256, max: 4096, bits: 10 }, offset: 0, .. }";
+    assert_eq!(format!("{reader:?}"), text);
+    let len = reader.next_chunk().unwrap().unwrap().data().len();
+    reader.next_chunk().unwrap();
+    assert!(format!("{reader:?}").contains(&format!("offset: {len},")));
+}
+
+#[cfg(feature = "std")]
+mod reader {
+    use std::io::{self, Read};
+
+    use reliakit_chunk::KeyedReadChunker;
+
+    use super::super::support::{one_shot, random_bytes, test_key};
+    use super::config;
+
+    /// Returns `Interrupted` or another error before some reads, and may
+    /// claim more bytes than it wrote.
+    struct Flaky<'a> {
+        data: &'a [u8],
+        calls: usize,
+        fail_every: usize,
+        kind: io::ErrorKind,
+        over_report: bool,
+    }
+
+    impl Read for Flaky<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.calls += 1;
+            if self.calls % self.fail_every == 0 {
+                return Err(io::Error::from(self.kind));
+            }
+            let n = self.data.len().min(buf.len()).min(700);
+            buf[..n].copy_from_slice(&self.data[..n]);
+            self.data = &self.data[n..];
+            Ok(if self.over_report && n > 0 {
+                buf.len() + 10
+            } else {
+                n
+            })
+        }
+    }
+
+    fn ends(
+        reader: &mut KeyedReadChunker<'_, Flaky<'_>, impl reliakit_chunk::ChunkPrf>,
+    ) -> (Vec<usize>, usize) {
+        let mut ends = Vec::new();
+        let mut errors = 0;
+        loop {
+            match reader.next_chunk() {
+                Ok(Some(chunk)) => ends.push(chunk.offset() as usize + chunk.data().len()),
+                Ok(None) => return (ends, errors),
+                Err(error) => {
+                    assert_eq!(error.kind(), io::ErrorKind::Other);
+                    errors += 1;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn interrupted_reads_are_retried_and_lose_nothing() {
+        let key = test_key(&config(), 24);
+        let data = random_bytes(25, 30_000);
+        let flaky = Flaky {
+            data: &data,
+            calls: 0,
+            fail_every: 3,
+            kind: io::ErrorKind::Interrupted,
+            over_report: false,
+        };
+        let mut reader = KeyedReadChunker::new(flaky, &key);
+        let (got, errors) = ends(&mut reader);
+        assert_eq!(errors, 0, "Interrupted must never reach the caller");
+        assert_eq!(got, one_shot(&data, &key));
+    }
+
+    #[test]
+    fn other_errors_are_returned_and_the_stream_continues() {
+        let key = test_key(&config(), 26);
+        let data = random_bytes(27, 30_000);
+        let flaky = Flaky {
+            data: &data,
+            calls: 0,
+            fail_every: 4,
+            kind: io::ErrorKind::Other,
+            over_report: false,
+        };
+        let mut reader = KeyedReadChunker::new(flaky, &key);
+        let (got, errors) = ends(&mut reader);
+        assert!(errors > 0);
+        assert_eq!(got, one_shot(&data, &key));
+        assert!(reader.into_inner().data.is_empty());
+    }
+
+    #[test]
+    fn a_reader_that_over_reports_does_not_panic() {
+        let key = test_key(&config(), 28);
+        let data = random_bytes(29, 30_000);
+        let flaky = Flaky {
+            data: &data,
+            calls: 0,
+            fail_every: usize::MAX,
+            kind: io::ErrorKind::Other,
+            over_report: true,
+        };
+        let mut reader = KeyedReadChunker::new(flaky, &key);
+        let mut total = 0;
+        while let Some(chunk) = reader.next_chunk().unwrap() {
+            assert!(chunk.data().len() <= 4096);
+            total += chunk.data().len();
+        }
+        assert!(total >= data.len());
+    }
+}
