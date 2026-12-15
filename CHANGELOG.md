@@ -40,8 +40,9 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Changed
 
-- `reliakit`: the `chunk` feature now depends on `reliakit-chunk` 0.2. This
-  takes effect with the next `reliakit` release.
+- `reliakit`: the `chunk` feature stays on `reliakit-chunk` 0.1, now taken
+  from crates.io because the workspace crate is 0.2.0. A follow-up moves it to
+  0.2 once `reliakit-chunk` 0.2.0 is published.
 - `reliakit-chunk` README and docs: `GearTable::with_seed` is described as what
   it is, one `u64` XORed into the gear table, and not a security feature.
 
