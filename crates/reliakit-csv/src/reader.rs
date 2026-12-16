@@ -113,10 +113,14 @@ impl<'a> Scanner<'a> {
     /// `from` has `room` bytes left: reported at the character that holds the
     /// first byte over the limit, as a character-by-character reader would.
     fn field_too_long(&self, from: usize, room: usize, record: usize, field: usize) -> CsvError {
-        let mut offset = from + room;
-        while !self.input.is_char_boundary(offset) {
-            offset -= 1;
-        }
+        // The last character that starts at or before the first byte over.
+        let over = from + room;
+        let offset = self.input[from..]
+            .char_indices()
+            .map(|(i, _)| from + i)
+            .take_while(|&start| start <= over)
+            .last()
+            .unwrap_or(from);
         self.error_at(
             offset,
             CsvErrorKind::LimitExceeded(CsvLimitKind::FieldBytes),
