@@ -13,6 +13,7 @@ satu crate per waktu.
 
 [![CI](https://github.com/satyakwok/reliakit/actions/workflows/ci.yml/badge.svg)](https://github.com/satyakwok/reliakit/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/satyakwok/reliakit/branch/main/graph/badge.svg)](https://codecov.io/gh/satyakwok/reliakit)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/satyakwok/reliakit/badge)](https://scorecard.dev/viewer/?uri=github.com/satyakwok/reliakit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MSRV: Rust 1.85](https://img.shields.io/badge/MSRV-Rust%201.85-blue.svg)](#minimum-supported-rust-version-msrv)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-success)](#footprint)
