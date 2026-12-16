@@ -41,7 +41,9 @@ impl CsvWriter {
     ///
     /// When it is on, a field that starts with a character a spreadsheet app
     /// may read as the start of a formula gets a single quote (`'`) in front
-    /// and is always quoted. This is the OWASP mitigation for CSV injection;
+    /// and is always quoted. A field that contains `;` is quoted too, because
+    /// spreadsheet apps in locales that use `;` as the list separator split an
+    /// unquoted field there. This is the OWASP mitigation for CSV injection;
     /// [`escape_formula_field`] lists the characters and the limits.
     ///
     /// It changes the data: `-500` is written as `"'-500"` and read back as
@@ -53,10 +55,10 @@ impl CsvWriter {
     /// use reliakit_csv::CsvWriter;
     ///
     /// let mut writer = CsvWriter::new().with_formula_escape(true);
-    /// writer.write_record(["=HYPERLINK(\"http://x\")", "-500", "a-b"]);
+    /// writer.write_record(["=HYPERLINK(\"http://x\")", "-500", "a-b", "a;=1+2"]);
     /// assert_eq!(
     ///     writer.into_string(),
-    ///     "\"'=HYPERLINK(\"\"http://x\"\")\",\"'-500\",a-b\r\n"
+    ///     "\"'=HYPERLINK(\"\"http://x\"\")\",\"'-500\",a-b,\"a;=1+2\"\r\n"
     /// );
     /// ```
     #[must_use]
@@ -78,8 +80,8 @@ impl CsvWriter {
             }
             first = false;
             let field = field.as_ref();
-            if self.formula_escape && starts_like_formula(field) {
-                write_quoted(&mut self.out, "'", field);
+            if self.formula_escape {
+                write_formula_escaped(&mut self.out, field);
             } else {
                 write_field(&mut self.out, field);
             }
@@ -113,17 +115,19 @@ impl CsvWriter {
 ///
 /// If the cell starts with one of the characters that the OWASP CSV Injection
 /// page lists, the result is the cell with a single quote (`'`) in front,
-/// wrapped in double quotes, with every `"` doubled. Any other cell is encoded
-/// as [`CsvWriter`] encodes it: quoted only when it contains `,`, `"`, `\r` or
-/// `\n`. The result is a complete field, ready to place between separators;
-/// do not quote it again.
+/// wrapped in double quotes, with every `"` doubled. Any other cell is quoted
+/// only when it contains `,`, `;`, `"`, `\r` or `\n`. `;` is quoted because
+/// spreadsheet apps in locales that use it as the list separator (such as
+/// Indonesia and much of Europe) split an unquoted field there, so the text
+/// after it would start a new cell. The result is a complete field, ready to
+/// place between separators; do not quote it again.
 ///
 /// The leading characters are `=`, `+`, `-`, `@`, tab (`0x09`), carriage
 /// return (`0x0D`), line feed (`0x0A`), and the full-width `＝` (U+FF1D),
 /// `＋` (U+FF0B), `－` (U+FF0D) and `＠` (U+FF20), which some locales also
-/// read as formulas. Only the first character counts: a separator or quote
-/// later in the cell cannot start a new cell, because a field that contains
-/// one is quoted.
+/// read as formulas. Only the first character counts: a separator (`,` or
+/// `;`) or a quote (`"`) later in the cell cannot start a new cell, because a
+/// field that contains one is quoted.
 ///
 /// Limits, from the same page: the quote changes the data (`-500` becomes
 /// `'-500`), Excel may drop the quote when a file is saved and opened again,
@@ -140,15 +144,25 @@ impl CsvWriter {
 /// // Not leading: unchanged, quoted only when needed.
 /// assert_eq!(escape_formula_field("1-2"), "1-2");
 /// assert_eq!(escape_formula_field("a,=b"), "\"a,=b\"");
+/// assert_eq!(escape_formula_field("a;=1+2"), "\"a;=1+2\"");
 /// ```
 pub fn escape_formula_field(cell: &str) -> String {
     let mut out = String::with_capacity(cell.len() + 3);
-    if starts_like_formula(cell) {
-        write_quoted(&mut out, "'", cell);
-    } else {
-        write_field(&mut out, cell);
-    }
+    write_formula_escaped(&mut out, cell);
     out
+}
+
+/// Appends a field with formula escaping: a `'` in front and quoted if it
+/// starts like a formula, quoted if it contains `;`, otherwise as
+/// [`write_field`] writes it.
+fn write_formula_escaped(out: &mut String, field: &str) {
+    if starts_like_formula(field) {
+        write_quoted(out, "'", field);
+    } else if field.contains(';') {
+        write_quoted(out, "", field);
+    } else {
+        write_field(out, field);
+    }
 }
 
 /// Whether a spreadsheet app may read a cell with this first character as a
