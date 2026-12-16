@@ -40,7 +40,7 @@ cargo build --workspace --all-features
 cargo test --workspace --all-features
 ```
 
-Rust stable is enough; no tooling is needed beyond the standard Cargo toolchain.
+Rust stable is enough to build and test; only fuzzing (below) needs nightly.
 
 ## Before submitting
 
@@ -60,6 +60,24 @@ bare-metal target if you have one installed):
 cargo check -p <crate> --no-default-features
 cargo check -p <crate> --no-default-features --features alloc   # if it has an alloc feature
 ```
+
+## Fuzzing
+
+Coverage-guided fuzz targets live in [`fuzz/`](fuzz/), a separate crate that
+is never published (it depends on `libfuzzer-sys`). CI runs them with
+ClusterFuzzLite on every pull request and daily. To run one locally you need
+nightly Rust and cargo-fuzz:
+
+```sh
+rustup toolchain install nightly
+cargo install cargo-fuzz
+cargo +nightly fuzz list
+cargo +nightly fuzz run json_parse -- -max_total_time=300
+```
+
+A crash is saved under `fuzz/artifacts/<target>/`. Reproduce it with
+`cargo +nightly fuzz run <target> <file>`, then add a regression test to the
+crate before fixing the bug.
 
 ## Guidelines
 
