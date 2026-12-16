@@ -2,8 +2,9 @@
 
 ## Supported Versions
 
-All crates are at `1.0`. Security fixes target the **latest published `1.x`
-release of each crate**; please upgrade to the newest version before reporting.
+Security fixes target the **latest published release of each crate**: the
+latest `1.x` for `1.x` crates, or the latest `0.x` minor release for `0.x`
+crates. Please upgrade to the newest version before reporting.
 
 Older versions may receive fixes when the issue is severe and the fix can be
 backported safely.
