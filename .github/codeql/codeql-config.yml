@@ -1,0 +1,8 @@
+# CodeQL configuration, used by .github/workflows/codeql.yml.
+name: reliakit CodeQL config
+
+# Unpublished code that uses fixed keys on purpose: the keyed chunking
+# benchmark and the AES example (test vectors and benchmark key material).
+paths-ignore:
+  - bench
+  - examples/chunk-keyed-aes
