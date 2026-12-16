@@ -26,6 +26,7 @@ exclude = [
     "bench/partial-json-compare",
     "bench/chunk-keyed",
     "examples/chunk-keyed-aes",
+    "fuzz",
 ]
 resolver = "3"
 
