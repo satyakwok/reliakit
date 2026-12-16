@@ -16,10 +16,15 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   misuse. A CI job builds and runs every Rust example in the references against
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
+- `reliakit-csv` 1.2.0 (not yet released): `records` and
+  `records_with_limits` read CSV one record at a time. Same grammar, limits and
+  errors as `read_str`; each `CsvRecord` borrows its fields from the input,
+  and only a quoted field that contains `""` gets its own copy. `read_str` is
+  now built on it, so there is one parser.
 
 ### Changed
 
-- `reliakit-csv` 1.1.1 (not yet released): `read_str` and
+- `reliakit-csv` 1.2.0 (not yet released): `read_str` and
   `read_str_with_limits` scan bytes instead of first collecting every
   character with its offset (16 bytes per character), make one allocation per
   field, check the field size limit once per field, and compute line and column
@@ -28,6 +33,10 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   compare it with the 1.1.0 reader, kept in the tests. On the 1 MiB
   `csv::read_str` benchmark it reads 77 to 86 MiB/s, against 52 to 58 MiB/s
   before (three interleaved runs on one machine).
+- `reliakit-csv` 1.2.0 (not yet released): `from_csv_str` and its variants
+  decode while reading instead of after reading the whole input. The error
+  order is unchanged: a read error anywhere in the input still wins over a
+  header or decode error.
 
 ### Fixed
 
