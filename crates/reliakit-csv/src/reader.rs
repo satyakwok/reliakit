@@ -1,5 +1,6 @@
 //! Strict, bounded CSV reading.
 
+use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -35,42 +36,41 @@ pub fn read_str_with_limits(input: &str, limits: &CsvLimits) -> Result<Vec<Vec<S
         ));
     }
 
-    let chars: Vec<(usize, char)> = input.char_indices().collect();
-    let mut parser = Parser {
+    let mut scanner = Scanner {
         input,
-        chars,
         pos: 0,
         limits,
     };
-
     let mut records: Vec<Vec<String>> = Vec::new();
     let mut expected_width: Option<usize> = None;
 
-    while parser.pos < parser.chars.len() {
+    while scanner.pos < input.len() {
         let record_index = records.len();
         if record_index >= limits.max_records() {
-            return parser.err(
+            return Err(scanner.error_at(
+                scanner.pos,
                 CsvErrorKind::LimitExceeded(CsvLimitKind::Records),
                 record_index,
                 0,
-            );
+            ));
         }
 
-        let record = parser.parse_record(record_index)?;
+        let mut record: Vec<String> = Vec::with_capacity(expected_width.unwrap_or(0));
+        scanner.record(record_index, |field| record.push(field.into_owned()))?;
 
         match expected_width {
             None => expected_width = Some(record.len()),
             Some(width) if record.len() != width => {
-                // Report at the start of the offending record's terminator
-                // position (current parser position), which is just past it.
-                return parser.err(
+                // Reported just past the offending record's terminator.
+                return Err(scanner.error_at(
+                    scanner.pos,
                     CsvErrorKind::FieldCountMismatch {
                         expected: width,
                         found: record.len(),
                     },
                     record_index,
                     record.len().saturating_sub(1),
-                );
+                ));
             }
             Some(_) => {}
         }
@@ -89,210 +89,205 @@ enum FieldEnd {
     Record,
 }
 
-struct Parser<'a> {
+/// Scans CSV text byte by byte. Every byte the grammar cares about (`,`, `"`,
+/// `\r`, `\n`) is ASCII, so a field is found by searching bytes, and its text
+/// is a slice of the input. Line and column are computed only for an error.
+struct Scanner<'a> {
     input: &'a str,
-    chars: Vec<(usize, char)>,
+    /// Byte offset of the next unread byte.
     pos: usize,
     limits: &'a CsvLimits,
 }
 
-impl Parser<'_> {
-    /// Builds an error at the current parser position for the given location.
-    fn err<T>(&self, kind: CsvErrorKind, record: usize, field: usize) -> Result<T, CsvError> {
-        let offset = self.offset_at(self.pos);
-        let (line, column) = self.line_col(offset);
-        Err(CsvError::new(kind, offset, line, column, record, field))
+impl<'a> Scanner<'a> {
+    /// An error at byte `offset`, with its 1-based line and column.
+    fn error_at(&self, offset: usize, kind: CsvErrorKind, record: usize, field: usize) -> CsvError {
+        let before = &self.input[..offset];
+        let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+        let line = 1 + before.bytes().filter(|&b| b == b'\n').count();
+        let column = 1 + before[line_start..].chars().count();
+        CsvError::new(kind, offset, line, column, record, field)
     }
 
-    /// The byte offset for a character index (or end of input if past the end).
-    fn offset_at(&self, index: usize) -> usize {
-        self.chars
-            .get(index)
-            .map(|(offset, _)| *offset)
-            .unwrap_or(self.input.len())
-    }
-
-    /// 1-based line and column for a byte offset.
-    fn line_col(&self, offset: usize) -> (usize, usize) {
-        let mut line = 1;
-        let mut column = 1;
-        for (byte_index, ch) in self.input.char_indices() {
-            if byte_index >= offset {
-                break;
-            }
-            if ch == '\n' {
-                line += 1;
-                column = 1;
-            } else {
-                column += 1;
-            }
+    /// The field byte limit error for a field whose text starting at byte
+    /// `from` has `room` bytes left: reported at the character that holds the
+    /// first byte over the limit, as a character-by-character reader would.
+    fn field_too_long(&self, from: usize, room: usize, record: usize, field: usize) -> CsvError {
+        let mut offset = from + room;
+        while !self.input.is_char_boundary(offset) {
+            offset -= 1;
         }
-        (line, column)
+        self.error_at(
+            offset,
+            CsvErrorKind::LimitExceeded(CsvLimitKind::FieldBytes),
+            record,
+            field,
+        )
     }
 
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).map(|(_, c)| *c)
-    }
-
-    fn peek_at(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.pos + ahead).map(|(_, c)| *c)
-    }
-
-    /// Parses one record (one or more fields). Assumes `self.pos < len`.
-    fn parse_record(&mut self, record_index: usize) -> Result<Vec<String>, CsvError> {
-        let mut record: Vec<String> = Vec::new();
+    /// Scans one record (one or more fields), passing each field to `push`.
+    /// Assumes `self.pos < self.input.len()`.
+    fn record(
+        &mut self,
+        record_index: usize,
+        mut push: impl FnMut(Cow<'a, str>),
+    ) -> Result<(), CsvError> {
+        let mut field_index = 0;
         loop {
-            let field_index = record.len();
             if field_index >= self.limits.max_fields_per_record() {
-                return self.err(
+                return Err(self.error_at(
+                    self.pos,
                     CsvErrorKind::LimitExceeded(CsvLimitKind::FieldsPerRecord),
                     record_index,
                     field_index,
-                );
+                ));
             }
-
-            let (field, end) = self.parse_field(record_index, field_index)?;
-            record.push(field);
+            let (field, end) = if self.input.as_bytes().get(self.pos) == Some(&b'"') {
+                self.quoted_field(record_index, field_index)?
+            } else {
+                self.unquoted_field(record_index, field_index)?
+            };
+            push(field);
             match end {
-                FieldEnd::Delimiter => continue,
-                FieldEnd::Record => break,
+                FieldEnd::Delimiter => field_index += 1,
+                FieldEnd::Record => return Ok(()),
             }
         }
-        Ok(record)
     }
 
-    /// Parses one field and reports how it ended.
-    fn parse_field(
+    fn unquoted_field(
         &mut self,
         record_index: usize,
         field_index: usize,
-    ) -> Result<(String, FieldEnd), CsvError> {
-        if self.peek() == Some('"') {
-            self.parse_quoted_field(record_index, field_index)
-        } else {
-            self.parse_unquoted_field(record_index, field_index)
+    ) -> Result<(Cow<'a, str>, FieldEnd), CsvError> {
+        let bytes = self.input.as_bytes();
+        let start = self.pos;
+        let end = bytes[start..]
+            .iter()
+            .position(|&b| matches!(b, b',' | b'\n' | b'\r' | b'"'))
+            .map_or(bytes.len(), |i| start + i);
+        let max = self.limits.max_field_bytes();
+        if end - start > max {
+            return Err(self.field_too_long(start, max, record_index, field_index));
+        }
+        let text = Cow::Borrowed(&self.input[start..end]);
+        match bytes.get(end) {
+            None => {
+                self.pos = end;
+                Ok((text, FieldEnd::Record))
+            }
+            Some(b',') => {
+                self.pos = end + 1;
+                Ok((text, FieldEnd::Delimiter))
+            }
+            Some(b'"') => Err(self.error_at(
+                end,
+                CsvErrorKind::QuoteInUnquotedField,
+                record_index,
+                field_index,
+            )),
+            Some(_) => {
+                self.pos = end;
+                self.terminator(record_index, field_index)?;
+                Ok((text, FieldEnd::Record))
+            }
         }
     }
 
-    fn parse_quoted_field(
+    fn quoted_field(
         &mut self,
         record_index: usize,
         field_index: usize,
-    ) -> Result<(String, FieldEnd), CsvError> {
-        self.pos += 1; // consume the opening quote
-        let mut buf = String::new();
-        loop {
-            let Some(c) = self.peek() else {
-                return self.err(
+    ) -> Result<(Cow<'a, str>, FieldEnd), CsvError> {
+        let bytes = self.input.as_bytes();
+        let max = self.limits.max_field_bytes();
+        let start = self.pos + 1; // past the opening quote
+        let mut at = start;
+        let mut decoded = 0usize;
+        let mut escapes = false;
+        let close = loop {
+            let Some(quote) = bytes[at..].iter().position(|&b| b == b'"').map(|i| at + i) else {
+                if decoded + (bytes.len() - at) > max {
+                    return Err(self.field_too_long(at, max - decoded, record_index, field_index));
+                }
+                return Err(self.error_at(
+                    bytes.len(),
                     CsvErrorKind::UnterminatedQuotedField,
                     record_index,
                     field_index,
-                );
+                ));
             };
-            if c == '"' {
-                if self.peek_at(1) == Some('"') {
-                    // Escaped quote: `""` is one literal `"`.
-                    self.push_field_byte(&mut buf, '"', record_index, field_index)?;
-                    self.pos += 2;
-                } else {
-                    // Closing quote: only a delimiter, terminator, or EOF may follow.
-                    self.pos += 1;
-                    return self.finish_after_quote(record_index, field_index, buf);
-                }
-            } else {
-                self.push_field_byte(&mut buf, c, record_index, field_index)?;
-                self.pos += 1;
+            if decoded + (quote - at) > max {
+                return Err(self.field_too_long(at, max - decoded, record_index, field_index));
             }
-        }
-    }
+            decoded += quote - at;
+            if bytes.get(quote + 1) != Some(&b'"') {
+                break quote;
+            }
+            // `""` is one literal `"`.
+            if decoded + 1 > max {
+                return Err(self.error_at(
+                    quote,
+                    CsvErrorKind::LimitExceeded(CsvLimitKind::FieldBytes),
+                    record_index,
+                    field_index,
+                ));
+            }
+            decoded += 1;
+            escapes = true;
+            at = quote + 2;
+        };
 
-    fn finish_after_quote(
-        &mut self,
-        record_index: usize,
-        field_index: usize,
-        buf: String,
-    ) -> Result<(String, FieldEnd), CsvError> {
-        match self.peek() {
-            None => Ok((buf, FieldEnd::Record)),
-            Some(',') => {
-                self.pos += 1;
-                Ok((buf, FieldEnd::Delimiter))
-            }
-            Some('\n') => {
-                self.pos += 1;
-                Ok((buf, FieldEnd::Record))
-            }
-            Some('\r') => {
-                if self.peek_at(1) == Some('\n') {
-                    self.pos += 2;
-                    Ok((buf, FieldEnd::Record))
-                } else {
-                    self.err(CsvErrorKind::BareCarriageReturn, record_index, field_index)
+        let raw = &self.input[start..close];
+        let text = if escapes {
+            let mut owned = String::with_capacity(decoded);
+            for (i, part) in raw.split("\"\"").enumerate() {
+                if i > 0 {
+                    owned.push('"');
                 }
+                owned.push_str(part);
             }
-            Some(_) => self.err(
+            Cow::Owned(owned)
+        } else {
+            Cow::Borrowed(raw)
+        };
+
+        self.pos = close + 1;
+        match bytes.get(self.pos) {
+            None => Ok((text, FieldEnd::Record)),
+            Some(b',') => {
+                self.pos += 1;
+                Ok((text, FieldEnd::Delimiter))
+            }
+            Some(b'\n' | b'\r') => {
+                self.terminator(record_index, field_index)?;
+                Ok((text, FieldEnd::Record))
+            }
+            Some(_) => Err(self.error_at(
+                self.pos,
                 CsvErrorKind::TextAfterQuotedField,
                 record_index,
                 field_index,
-            ),
+            )),
         }
     }
 
-    fn parse_unquoted_field(
-        &mut self,
-        record_index: usize,
-        field_index: usize,
-    ) -> Result<(String, FieldEnd), CsvError> {
-        let mut buf = String::new();
-        loop {
-            match self.peek() {
-                None => return Ok((buf, FieldEnd::Record)),
-                Some(',') => {
-                    self.pos += 1;
-                    return Ok((buf, FieldEnd::Delimiter));
-                }
-                Some('\n') => {
-                    self.pos += 1;
-                    return Ok((buf, FieldEnd::Record));
-                }
-                Some('\r') => {
-                    if self.peek_at(1) == Some('\n') {
-                        self.pos += 2;
-                        return Ok((buf, FieldEnd::Record));
-                    }
-                    return self.err(CsvErrorKind::BareCarriageReturn, record_index, field_index);
-                }
-                Some('"') => {
-                    return self.err(
-                        CsvErrorKind::QuoteInUnquotedField,
-                        record_index,
-                        field_index,
-                    );
-                }
-                Some(c) => {
-                    self.push_field_byte(&mut buf, c, record_index, field_index)?;
-                    self.pos += 1;
-                }
+    /// Consumes a `\n` or `\r\n` at `self.pos`; a `\r` without `\n` is an
+    /// error.
+    fn terminator(&mut self, record_index: usize, field_index: usize) -> Result<(), CsvError> {
+        let bytes = self.input.as_bytes();
+        match (bytes[self.pos], bytes.get(self.pos + 1)) {
+            (b'\n', _) => self.pos += 1,
+            (_, Some(b'\n')) => self.pos += 2,
+            _ => {
+                return Err(self.error_at(
+                    self.pos,
+                    CsvErrorKind::BareCarriageReturn,
+                    record_index,
+                    field_index,
+                ));
             }
         }
-    }
-
-    /// Appends a character to a field buffer, enforcing the field byte limit.
-    fn push_field_byte(
-        &self,
-        buf: &mut String,
-        c: char,
-        record_index: usize,
-        field_index: usize,
-    ) -> Result<(), CsvError> {
-        if buf.len() + c.len_utf8() > self.limits.max_field_bytes() {
-            return self.err(
-                CsvErrorKind::LimitExceeded(CsvLimitKind::FieldBytes),
-                record_index,
-                field_index,
-            );
-        }
-        buf.push(c);
         Ok(())
     }
 }
