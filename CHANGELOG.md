@@ -20,7 +20,8 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `records_with_limits` read CSV one record at a time. Same grammar, limits and
   errors as `read_str`; each `CsvRecord` borrows its fields from the input,
   and only a quoted field that contains `""` gets its own copy. `read_str` is
-  now built on it, so there is one parser.
+  now built on it, so there is one parser. On the 1 MiB benchmark `records` reads 299 to 354
+  MiB/s and `read_str` 106 to 116 MiB/s (three runs on one machine).
 
 ### Changed
 

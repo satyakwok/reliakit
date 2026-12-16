@@ -42,6 +42,7 @@ the document, not a default limit, decides what is measured.
 | `codec::encode String 1MiB` | Encode a 1 MiB string, the reference for one bulk copy |
 | `codec::decode String 1MiB` | Decode it back, UTF-8 validation included |
 | `csv::read_str 1MiB` | Read ~1 MiB of 5-field records (plain, quoted, multi-byte and formula-like cells) with `CsvLimits::permissive()` |
+| `csv::records 1MiB` | Read the same text one record at a time with `records_with_limits`, fields borrowed |
 | `csv::write 1MiB` | Write the same records with `CsvWriter` |
 | `csv::write formula escape 1MiB` | Write them with `with_formula_escape(true)` |
 
@@ -96,6 +97,18 @@ primitives::HttpUrl::try_from            103.5 ns/call
 ratelimit::try_acquire_one (allow)         8.2 ns/call
 ratelimit::try_acquire_one (deny)          4.6 ns/call
 ratelimit::try_acquire 4 tokens            8.4 ns/call
+```
+
+`reliakit-csv` 1.2 (byte scanner and `records`), three runs on one machine.
+Compare these with each other only.
+
+```
+csv::read_str 1MiB                 9603190.7 ns/op       106.9 MiB/s
+csv::records 1MiB                  3057583.0 ns/op       335.7 MiB/s
+csv::read_str 1MiB                 9703803.2 ns/op       105.8 MiB/s
+csv::records 1MiB                  2903019.3 ns/op       353.6 MiB/s
+csv::read_str 1MiB                 8844812.0 ns/op       116.1 MiB/s
+csv::records 1MiB                  3431956.0 ns/op       299.1 MiB/s
 ```
 
 Byte containers are encoded and decoded in bulk since `reliakit-codec` 1.2.
