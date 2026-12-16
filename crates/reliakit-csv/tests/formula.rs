@@ -133,3 +133,28 @@ fn the_helper_matches_the_writer_on_every_field() {
         );
     }
 }
+
+#[test]
+fn semicolons_are_quoted_for_semicolon_locales() {
+    // Excel in locales that use ';' as the list separator splits an unquoted
+    // field there, so the text after it would start a new cell.
+    let cases = [
+        ("a;=1+2", "\"a;=1+2\""),
+        ("x;@SUM(A1)", "\"x;@SUM(A1)\""),
+        ("a;=cmd|' /C calc'!A0", "\"a;=cmd|' /C calc'!A0\""),
+    ];
+    for (cell, expected) in cases {
+        assert_eq!(escape_formula_field(cell), expected, "{cell:?}");
+        let line = format!("{expected}\r\n");
+        assert_eq!(escaped(&[cell]), line, "{cell:?}");
+        // The cell reads back unchanged, as one field.
+        assert_eq!(read_str(&line).unwrap(), [[cell]], "{cell:?}");
+        assert_eq!(
+            read_str(&escaped(&[cell, "next"])).unwrap(),
+            [[cell, "next"]],
+            "{cell:?}"
+        );
+    }
+    // The default writer still leaves them unquoted.
+    assert_eq!(plain(&["a;=1+2"]), "a;=1+2\r\n");
+}

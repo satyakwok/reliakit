@@ -112,8 +112,9 @@
 //! A cell such as `=HYPERLINK(...)` can run as a formula when a CSV file is
 //! opened in Excel, LibreOffice Calc or Google Sheets ([OWASP CSV Injection]).
 //! [`CsvWriter::with_formula_escape`] puts a `'` in front of every cell that
-//! starts like a formula and quotes it; [`escape_formula_field`] does the same
-//! for one cell. Both change the data (`-500` becomes `'-500`), so the writer
+//! starts like a formula and quotes it, and quotes every cell that contains
+//! `;`, the list separator in many locales; [`escape_formula_field`] does the
+//! same for one cell. Both change the data (`-500` becomes `'-500`), so the writer
 //! leaves it off by default: turn it on for files people open in a spreadsheet
 //! app, and leave it off for data exchanged between programs.
 //!

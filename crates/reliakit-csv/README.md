@@ -162,6 +162,8 @@ assert_eq!(escape_formula_field("@SUM(A1)"), "\"'@SUM(A1)\"");
 - A cell that starts with `=`, `+`, `-`, `@`, tab, `\r`, `\n` or the full-width
   `＝ ＋ － ＠` gets a `'` in front and is always quoted. The same characters
   later in a cell are left alone.
+- A cell that contains `;` is quoted, so spreadsheet apps in locales that use
+  `;` as the list separator do not split it into a new cell.
 - Turn it on for files people open in a spreadsheet app. Leave it off for data
   exchanged between programs: `-500` is written as `'-500`, and a reader gets
   the quote back.
