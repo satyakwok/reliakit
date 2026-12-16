@@ -187,7 +187,9 @@ impl<'a> CsvRecord<'a> {
     /// Always `false`: a record has at least one field. An empty line is a
     /// record with one empty field.
     pub fn is_empty(&self) -> bool {
-        self.fields.is_empty()
+        // The scanner yields at least one field per record, and a record is
+        // never built empty, so there is nothing to check.
+        false
     }
 
     /// The field at `index`, or `None` if it is out of range.
