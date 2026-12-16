@@ -40,6 +40,27 @@
 //! assert_eq!(writer.into_string(), "a,\"b,c\"\r\n");
 //! ```
 //!
+//! # Reading one record at a time
+//!
+//! [`records`] reads the same grammar, with the same limits and errors, one
+//! record at a time instead of building the whole result. Each [`CsvRecord`]
+//! borrows its fields from the input; only a quoted field that contains `""`
+//! gets its own copy. Memory stays bounded by one record, and the iterator
+//! ends after the first error. [`read_str`] is built on it.
+//!
+//! ```
+//! use reliakit_csv::records;
+//!
+//! let input = "item,qty\napple,3\n\"pear, green\",5\n";
+//! let mut total = 0u64;
+//! for record in records(input).skip(1) {
+//!     let record = record.unwrap();
+//!     // `record[0]` borrows from `input`; nothing is copied.
+//!     total += record[1].parse::<u64>().unwrap();
+//! }
+//! assert_eq!(total, 8);
+//! ```
+//!
 //! # Strictness
 //!
 //! The reader rejects input that lenient parsers would accept, so a successful
@@ -167,7 +188,9 @@ pub use error::{
 };
 pub use field::CsvField;
 pub use limits::CsvLimits;
-pub use reader::{read_str, read_str_with_limits};
+pub use reader::{
+    CsvRecord, CsvRecords, read_str, read_str_with_limits, records, records_with_limits,
+};
 pub use record::{
     CsvDecode, CsvEncode, from_csv_str, from_csv_str_headerless,
     from_csv_str_headerless_with_limits, from_csv_str_with_limits, to_csv_string,

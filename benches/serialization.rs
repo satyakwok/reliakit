@@ -13,7 +13,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use reliakit_codec::{decode_from_slice, encode_to_vec};
-use reliakit_csv::{CsvLimits, CsvWriter, read_str_with_limits};
+use reliakit_csv::{CsvLimits, CsvWriter, read_str_with_limits, records_with_limits};
 use reliakit_json::{JsonEvent, JsonLimits, Streamer, parse, parse_with_limits};
 
 /// Run `op` for at least ~300ms, then report nanoseconds per operation and
@@ -352,6 +352,11 @@ fn csv_workloads() {
     let limits = CsvLimits::permissive();
     bench("csv::read_str 1MiB", text.len(), || {
         black_box(read_str_with_limits(black_box(&text), &limits).unwrap());
+    });
+    bench("csv::records 1MiB", text.len(), || {
+        for record in records_with_limits(black_box(&text), &limits) {
+            black_box(record.unwrap());
+        }
     });
     bench("csv::write 1MiB", text.len(), || {
         black_box(write_csv(black_box(&records), false));

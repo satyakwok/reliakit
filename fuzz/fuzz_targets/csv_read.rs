@@ -1,13 +1,16 @@
 //! `reliakit_csv` reader on arbitrary text: never panics, gives the same records
-//! and errors as the 1.1.0 reader kept in the crate's tests, and an accepted
-//! file stays within its `CsvLimits`. With formula escaping on, records written and
+//! and errors as the 1.1.0 reader kept in the crate's tests, `records()` yields
+//! exactly what `read_str` returns, and an accepted file stays within its
+//! `CsvLimits`. With formula escaping on, records written and
 //! read back are the same records, each formula-like field with a `'` in front.
 
 #![no_main]
 
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
-use reliakit_csv::{CsvLimits, CsvWriter, escape_formula_field, read_str, read_str_with_limits};
+use reliakit_csv::{
+    CsvLimits, CsvWriter, escape_formula_field, read_str, read_str_with_limits, records_with_limits,
+};
 
 #[path = "../../crates/reliakit-csv/tests/reference/mod.rs"]
 mod reference;
@@ -18,6 +21,24 @@ fn same_as_reference(text: &str, limits: &CsvLimits) {
     let expected = reference::read(text, limits);
     let actual = read_str_with_limits(text, limits).map_err(|err| reference::parts(&err));
     assert_eq!(actual, expected);
+    assert_eq!(streamed(text, limits), actual);
+}
+
+/// Everything `records_with_limits` yields: the records, then the error if any.
+/// The iterator must end after an error.
+fn streamed(text: &str, limits: &CsvLimits) -> Result<Vec<Vec<String>>, reference::RefError> {
+    let mut iter = records_with_limits(text, limits);
+    let mut out = Vec::new();
+    for record in iter.by_ref() {
+        match record {
+            Ok(record) => out.push(record.iter().map(str::to_owned).collect()),
+            Err(err) => {
+                assert!(iter.next().is_none(), "the iterator ends after an error");
+                return Err(reference::parts(&err));
+            }
+        }
+    }
+    Ok(out)
 }
 
 fuzz_target!(|data: &[u8]| {

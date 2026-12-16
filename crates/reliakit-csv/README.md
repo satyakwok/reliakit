@@ -27,6 +27,8 @@ unsafe code.
 
 - `read_str` / `read_str_with_limits`: parse text into `Vec<Vec<String>>`,
   strictly and within bounds.
+- `records` / `records_with_limits`: the same reader, one record at a time,
+  with fields borrowed from the input.
 - `CsvWriter`: build CSV text one record at a time; a field is quoted only when
   it must be, and every record ends with `\r\n`.
 - `CsvWriter::with_formula_escape` / `escape_formula_field`: opt-in protection
@@ -56,20 +58,21 @@ not a best effort.
 
 - You need a configurable dialect (other delimiters, optional quoting modes) or
   lenient parsing of messy real-world files. Use a fuller-featured CSV crate.
-- You need streaming over very large files without holding the input in memory.
+- You need to stream from `std::io` without holding the input in memory.
+  `records` reads one record at a time, but from a `&str`.
 
 ## Installation
 
 ```toml
 [dependencies]
-reliakit-csv = "1.1"
+reliakit-csv = "1.2"
 ```
 
 For `no_std` with allocation:
 
 ```toml
 [dependencies]
-reliakit-csv = { version = "1.1", default-features = false, features = ["alloc"] }
+reliakit-csv = { version = "1.2", default-features = false, features = ["alloc"] }
 ```
 
 ## Example
@@ -124,6 +127,26 @@ let rows = vec![Row { id: 1, name: "Ada".into() }];
 let text = to_csv_string(&rows);
 assert_eq!(text, "id,name\r\n1,Ada\r\n");
 assert_eq!(from_csv_str::<Row>(&text).unwrap(), rows);
+```
+
+## Reading One Record at a Time
+
+`records` reads the same grammar, with the same limits and errors, one record
+at a time. Each record borrows its fields from the input; only a quoted field
+that contains `""` gets its own copy. Memory stays bounded by one record, and
+the iterator ends after the first error.
+
+```rust
+use reliakit_csv::records;
+
+let input = "item,qty\napple,3\n\"pear, green\",5\n";
+let mut total = 0u64;
+for record in records(input).skip(1) {
+    let record = record.unwrap();
+    // `record[0]` borrows from `input`; nothing is copied.
+    total += record[1].parse::<u64>().unwrap();
+}
+assert_eq!(total, 8);
 ```
 
 ## Format
