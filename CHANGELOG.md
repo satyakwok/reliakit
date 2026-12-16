@@ -16,16 +16,6 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   misuse. A CI job builds and runs every Rust example in the references against
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
-- `reliakit-csv` 1.1.0 (not yet released): opt-in protection against formula
-  injection (OWASP CSV Injection) for files opened in spreadsheet apps.
-  `CsvWriter::with_formula_escape(true)` writes a cell that starts with `=`,
-  `+`, `-`, `@`, tab, carriage return, line feed or the full-width `＝ ＋ － ＠`
-  with a `'` in front and always quoted, and quotes every cell that contains
-  `;`, the list separator in many locales, so a cell such as `a;=1+2` is not
-  split into a formula cell; `escape_formula_field` encodes one
-  cell the same way, for CSV built without `CsvWriter`. It changes the data
-  (`-500` becomes `'-500`), so it is off by default and the output of
-  existing writers is byte-for-byte unchanged.
 
 ### Fixed
 
@@ -36,6 +26,20 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `String` and `ToString`, from `alloc`. The `primitives` examples now require
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
+
+## reliakit-csv 1.1.0 - 2026-12-16
+
+### Added
+
+- Opt-in protection against formula injection (OWASP CSV Injection) for files
+  opened in spreadsheet apps. `CsvWriter::with_formula_escape(true)` writes a
+  cell that starts with `=`, `+`, `-`, `@`, tab, carriage return, line feed or
+  the full-width `＝ ＋ － ＠` with a `'` in front and always quoted, and quotes
+  every cell that contains `;`, the list separator in many locales, so a cell
+  such as `a;=1+2` is not split into a formula cell; `escape_formula_field`
+  encodes one cell the same way, for CSV built without `CsvWriter`. It changes
+  the data (`-500` becomes `'-500`), so it is off by default and the output of
+  existing writers is byte-for-byte unchanged.
 
 ## reliakit 1.3.0 - 2026-12-16
 
