@@ -12,9 +12,13 @@ backported safely.
 
 Please do not open a public issue for security vulnerabilities.
 
-Report security issues through GitHub Security Advisories:
+Report security issues privately with GitHub's **Report a vulnerability**
+button on the repository's Security tab, or go straight to the form:
 
 https://github.com/satyakwok/reliakit/security/advisories/new
+
+The report is visible only to you and the maintainer. It opens a draft security
+advisory where the issue and the fix can be discussed in private.
 
 Include:
 
