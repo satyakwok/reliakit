@@ -1,5 +1,6 @@
-//! `reliakit_csv` reader on arbitrary text: never panics, and an accepted file
-//! stays within its `CsvLimits`. With formula escaping on, records written and
+//! `reliakit_csv` reader on arbitrary text: never panics, gives the same records
+//! and errors as the 1.1.0 reader kept in the crate's tests, and an accepted
+//! file stays within its `CsvLimits`. With formula escaping on, records written and
 //! read back are the same records, each formula-like field with a `'` in front.
 
 #![no_main]
@@ -8,13 +9,26 @@ use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
 use reliakit_csv::{CsvLimits, CsvWriter, escape_formula_field, read_str, read_str_with_limits};
 
+#[path = "../../crates/reliakit-csv/tests/reference/mod.rs"]
+mod reference;
+
+/// The reader and the 1.1.0 reference agree on records and on every part of
+/// an error.
+fn same_as_reference(text: &str, limits: &CsvLimits) {
+    let expected = reference::read(text, limits);
+    let actual = read_str_with_limits(text, limits).map_err(|err| reference::parts(&err));
+    assert_eq!(actual, expected);
+}
+
 fuzz_target!(|data: &[u8]| {
     let text = String::from_utf8_lossy(data);
     let _ = read_str(&text);
+    same_as_reference(&text, &CsvLimits::conservative());
 
     let mut u = Unstructured::new(data);
     if let Ok(limits) = small_limits(&mut u) {
         let text = String::from_utf8_lossy(u.peek_bytes(u.len()).unwrap_or_default());
+        same_as_reference(&text, &limits);
         if let Ok(records) = read_str_with_limits(&text, &limits) {
             assert!(text.len() <= limits.max_input_bytes());
             assert!(records.len() <= limits.max_records());

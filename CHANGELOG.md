@@ -17,6 +17,18 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
 
+### Changed
+
+- `reliakit-csv` 1.1.1 (not yet released): `read_str` and
+  `read_str_with_limits` scan bytes instead of first collecting every
+  character with its offset (16 bytes per character), make one allocation per
+  field, check the field size limit once per field, and compute line and column
+  only for an error. Records and errors (kind, offset, line, column, record,
+  field) are unchanged: a differential test and the `csv_read` fuzz target
+  compare it with the 1.1.0 reader, kept in the tests. On the 1 MiB
+  `csv::read_str` benchmark it reads 77 to 86 MiB/s, against 52 to 58 MiB/s
+  before (three interleaved runs on one machine).
+
 ### Fixed
 
 - `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
