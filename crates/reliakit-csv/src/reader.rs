@@ -3,6 +3,8 @@
 use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::iter::FusedIterator;
+use core::ops::Index;
 
 use crate::error::{CsvError, CsvErrorKind, CsvLimitKind};
 use crate::limits::CsvLimits;
@@ -25,60 +27,217 @@ pub fn read_str(input: &str) -> Result<Vec<Vec<String>>, CsvError> {
 
 /// Parses CSV text into records with explicit [`CsvLimits`].
 pub fn read_str_with_limits(input: &str, limits: &CsvLimits) -> Result<Vec<Vec<String>>, CsvError> {
-    if input.len() > limits.max_input_bytes() {
-        return Err(CsvError::new(
-            CsvErrorKind::LimitExceeded(CsvLimitKind::InputBytes),
-            0,
-            1,
-            1,
-            0,
-            0,
-        ));
+    records_with_limits(input, limits)
+        .map(|record| {
+            record.map(|record| {
+                record
+                    .into_fields()
+                    .into_iter()
+                    .map(Cow::into_owned)
+                    .collect()
+            })
+        })
+        .collect()
+}
+
+/// Reads CSV text one record at a time, using conservative [`CsvLimits`].
+///
+/// The same grammar, limits and errors as [`read_str`], without building the
+/// whole result: each record borrows its fields from `input`, and only a quoted
+/// field that contains `""` gets its own copy. Memory stays bounded by one
+/// record.
+///
+/// The input size limit is checked on the first call to `next`. After an
+/// error the iterator ends.
+///
+/// ```
+/// use reliakit_csv::records;
+///
+/// let mut total = 0u64;
+/// for record in records("item,qty\napple,3\npear,5\n").skip(1) {
+///     let record = record.unwrap();
+///     total += record[1].parse::<u64>().unwrap();
+/// }
+/// assert_eq!(total, 8);
+/// ```
+pub fn records(input: &str) -> CsvRecords<'_> {
+    records_with_limits(input, &CsvLimits::conservative())
+}
+
+/// Reads CSV text one record at a time, with explicit [`CsvLimits`].
+///
+/// See [`records`].
+pub fn records_with_limits<'a>(input: &'a str, limits: &CsvLimits) -> CsvRecords<'a> {
+    CsvRecords {
+        scanner: Scanner {
+            input,
+            pos: 0,
+            limits: *limits,
+        },
+        started: false,
+        done: false,
+        record_index: 0,
+        expected_width: None,
     }
+}
 
-    let mut scanner = Scanner {
-        input,
-        pos: 0,
-        limits,
-    };
-    let mut records: Vec<Vec<String>> = Vec::new();
-    let mut expected_width: Option<usize> = None;
+/// An iterator over the records of CSV text, from [`records`] or
+/// [`records_with_limits`].
+///
+/// Yields `Ok` for each record, or one `Err` and then nothing.
+pub struct CsvRecords<'a> {
+    scanner: Scanner<'a>,
+    started: bool,
+    done: bool,
+    record_index: usize,
+    expected_width: Option<usize>,
+}
 
-    while scanner.pos < input.len() {
-        let record_index = records.len();
+impl<'a> CsvRecords<'a> {
+    fn next_record(&mut self) -> Option<Result<CsvRecord<'a>, CsvError>> {
+        let limits = self.scanner.limits;
+        let input = self.scanner.input;
+        if !self.started {
+            self.started = true;
+            if input.len() > limits.max_input_bytes() {
+                return Some(Err(CsvError::new(
+                    CsvErrorKind::LimitExceeded(CsvLimitKind::InputBytes),
+                    0,
+                    1,
+                    1,
+                    0,
+                    0,
+                )));
+            }
+        }
+        if self.scanner.pos >= input.len() {
+            return None;
+        }
+
+        let record_index = self.record_index;
         if record_index >= limits.max_records() {
-            return Err(scanner.error_at(
-                scanner.pos,
+            return Some(Err(self.scanner.error_at(
+                self.scanner.pos,
                 CsvErrorKind::LimitExceeded(CsvLimitKind::Records),
                 record_index,
                 0,
-            ));
+            )));
         }
 
-        let mut record: Vec<String> = Vec::with_capacity(expected_width.unwrap_or(0));
-        scanner.record(record_index, |field| record.push(field.into_owned()))?;
+        let mut fields = Vec::with_capacity(self.expected_width.unwrap_or(0));
+        if let Err(err) = self
+            .scanner
+            .record(record_index, |field| fields.push(field))
+        {
+            return Some(Err(err));
+        }
 
-        match expected_width {
-            None => expected_width = Some(record.len()),
-            Some(width) if record.len() != width => {
+        match self.expected_width {
+            None => self.expected_width = Some(fields.len()),
+            Some(width) if fields.len() != width => {
                 // Reported just past the offending record's terminator.
-                return Err(scanner.error_at(
-                    scanner.pos,
+                return Some(Err(self.scanner.error_at(
+                    self.scanner.pos,
                     CsvErrorKind::FieldCountMismatch {
                         expected: width,
-                        found: record.len(),
+                        found: fields.len(),
                     },
                     record_index,
-                    record.len().saturating_sub(1),
-                ));
+                    fields.len().saturating_sub(1),
+                )));
             }
             Some(_) => {}
         }
 
-        records.push(record);
+        self.record_index += 1;
+        Some(Ok(CsvRecord { fields }))
+    }
+}
+
+impl<'a> Iterator for CsvRecords<'a> {
+    type Item = Result<CsvRecord<'a>, CsvError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let item = self.next_record();
+        if !matches!(item, Some(Ok(_))) {
+            self.done = true;
+        }
+        item
+    }
+}
+
+impl FusedIterator for CsvRecords<'_> {}
+
+/// One record from [`records`]: its fields, borrowed from the input where
+/// possible.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CsvRecord<'a> {
+    fields: Vec<Cow<'a, str>>,
+}
+
+impl<'a> CsvRecord<'a> {
+    /// The number of fields.
+    pub fn len(&self) -> usize {
+        self.fields.len()
     }
 
-    Ok(records)
+    /// Always `false`: a record has at least one field. An empty line is a
+    /// record with one empty field.
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+
+    /// The field at `index`, or `None` if it is out of range.
+    ///
+    /// ```
+    /// let record = reliakit_csv::records("a,b\n").next().unwrap().unwrap();
+    /// assert_eq!(record.get(1), Some("b"));
+    /// assert_eq!(record.get(2), None);
+    /// ```
+    pub fn get(&self, index: usize) -> Option<&str> {
+        self.fields.get(index).map(|field| field.as_ref())
+    }
+
+    /// The fields, in order.
+    ///
+    /// ```
+    /// let record = reliakit_csv::records("a,\"b,c\"\n").next().unwrap().unwrap();
+    /// assert_eq!(record.iter().collect::<Vec<_>>(), ["a", "b,c"]);
+    /// ```
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator + '_ {
+        self.fields.iter().map(|field| field.as_ref())
+    }
+
+    /// The fields, borrowed from the input except a quoted field that contains
+    /// `""`.
+    ///
+    /// ```
+    /// use std::borrow::Cow;
+    ///
+    /// let record = reliakit_csv::records("a,\"say \"\"hi\"\"\"\n").next().unwrap().unwrap();
+    /// let fields = record.into_fields();
+    /// assert!(matches!(fields[0], Cow::Borrowed("a")));
+    /// assert_eq!(fields[1], "say \"hi\"");
+    /// ```
+    pub fn into_fields(self) -> Vec<Cow<'a, str>> {
+        self.fields
+    }
+}
+
+impl Index<usize> for CsvRecord<'_> {
+    type Output = str;
+
+    /// The field at `index`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is out of range, like slice indexing.
+    fn index(&self, index: usize) -> &str {
+        &self.fields[index]
+    }
 }
 
 /// How a single field ended.
@@ -96,7 +255,7 @@ struct Scanner<'a> {
     input: &'a str,
     /// Byte offset of the next unread byte.
     pos: usize,
-    limits: &'a CsvLimits,
+    limits: CsvLimits,
 }
 
 impl<'a> Scanner<'a> {
