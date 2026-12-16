@@ -41,6 +41,26 @@ the document, not a default limit, decides what is measured.
 | `codec::decode Vec<[u8;32]> 1MiB` | Decode them back |
 | `codec::encode String 1MiB` | Encode a 1 MiB string, the reference for one bulk copy |
 | `codec::decode String 1MiB` | Decode it back, UTF-8 validation included |
+| `csv::read_str 1MiB` | Read ~1 MiB of 5-field records (plain, quoted, multi-byte and formula-like cells) with `CsvLimits::permissive()` |
+| `csv::write 1MiB` | Write the same records with `CsvWriter` |
+| `csv::write formula escape 1MiB` | Write them with `with_formula_escape(true)` |
+
+The `operations` bench measures the per-call cost of small, frequent
+operations, in batches of 1,000 calls:
+
+| Workload | What it does |
+|---|---|
+| `primitives::Uuid::parse` | Parse a hyphenated UUID |
+| `primitives::Email::try_from` | Validate an email address from `&str` |
+| `primitives::Email::try_from (reject)` | Reject an invalid email address |
+| `primitives::HttpUrl::try_from` | Validate an HTTP(S) URL from `&str` |
+| `ratelimit::try_acquire_one (allow)` | Take one token from a bucket that always has one |
+| `ratelimit::try_acquire_one (deny)` | Be denied by an empty bucket |
+| `ratelimit::try_acquire 4 tokens` | Take four tokens at once |
+
+```sh
+cargo bench -p reliakit-benches --bench operations
+```
 
 ## Indicative numbers
 
@@ -58,6 +78,24 @@ codec::encode Vec<[u8;32]> 1MiB      40475.6 ns/op     24706.2 MiB/s
 codec::decode Vec<[u8;32]> 1MiB     410286.0 ns/op      2437.3 MiB/s
 codec::encode String 1MiB            36415.0 ns/op     27461.2 MiB/s
 codec::decode String 1MiB           117174.7 ns/op      8534.3 MiB/s
+```
+
+Added later, from a separate run (`reliakit-csv` 1.1, `reliakit-primitives` 1.1,
+`reliakit-ratelimit` 1.1). Compare these with each other, not with the figures
+above.
+
+```
+csv::read_str 1MiB                22694841.1 ns/op        45.2 MiB/s
+csv::write 1MiB                    2031803.0 ns/op       505.2 MiB/s
+csv::write formula escape 1MiB     3660725.4 ns/op       294.9 MiB/s
+
+primitives::Uuid::parse                   39.1 ns/call
+primitives::Email::try_from              124.3 ns/call
+primitives::Email::try_from (reject)      75.2 ns/call
+primitives::HttpUrl::try_from            103.5 ns/call
+ratelimit::try_acquire_one (allow)         8.2 ns/call
+ratelimit::try_acquire_one (deny)          4.6 ns/call
+ratelimit::try_acquire 4 tokens            8.4 ns/call
 ```
 
 Byte containers are encoded and decoded in bulk since `reliakit-codec` 1.2.

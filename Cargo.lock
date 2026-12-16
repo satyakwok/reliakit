@@ -36,7 +36,10 @@ version = "0.0.0"
 dependencies = [
  "reliakit-codec",
  "reliakit-collections",
+ "reliakit-csv",
  "reliakit-json",
+ "reliakit-primitives",
+ "reliakit-ratelimit",
 ]
 
 [[package]]
