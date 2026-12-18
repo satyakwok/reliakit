@@ -20,7 +20,7 @@ satu crate per waktu.
 [![GitHub stars](https://img.shields.io/github/stars/satyakwok/reliakit?style=flat)](https://github.com/satyakwok/reliakit/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/commits/main)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/reliakit)
-
+[![Contributors](https://img.shields.io/github/contributors/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/graphs/contributors)
 <!-- ANCHOR: what -->
 
 Reliakit adalah workspace berisi crate kecil dan fokus untuk membangun software
@@ -506,6 +506,14 @@ dulu.
 Lihat [`CONTRIBUTING.md`](./CONTRIBUTING.md) untuk panduan, [`CHANGELOG.md`](./CHANGELOG.md)
 untuk catatan rilis, [`RELEASING.md`](./RELEASING.md) untuk proses rilis, dan
 [`SECURITY.md`](./SECURITY.md) untuk pelaporan kerentanan.
+
+## Kontributor
+
+Terima kasih kepada seluruh kontributor Reliakit.
+
+<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
+</a>
 
 ## Star History
 
