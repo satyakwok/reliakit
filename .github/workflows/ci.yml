@@ -72,6 +72,10 @@ jobs:
             cargo test -p "$pkg" --no-default-features --features alloc --locked
           done
 
+      # The reliakit-json README demo; tests/readme_demo.rs keeps the two equal.
+      - name: Run the LLM streaming example
+        run: cargo run --example llm_stream --locked
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
