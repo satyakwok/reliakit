@@ -20,7 +20,7 @@ satu crate per waktu.
 [![GitHub stars](https://img.shields.io/github/stars/satyakwok/reliakit?style=flat)](https://github.com/satyakwok/reliakit/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/commits/main)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/reliakit)
-
+[![Contributors](https://img.shields.io/github/contributors/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/graphs/contributors)
 <!-- ANCHOR: what -->
 
 Reliakit adalah workspace berisi crate kecil dan fokus untuk membangun software
@@ -491,6 +491,10 @@ diam-diam di rilis patch, jadi mem-pin versi crate menjaga ia tetap bisa di-buil
 di Rust tempat ia dirilis.
 
 ## Kontribusi
+
+<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
+</a>
 
 Kontribusi dipersilakan. Baru di sini? [good first issue](https://github.com/satyakwok/reliakit/labels/good%20first%20issue)
 yang dipin adalah tempat yang ramah untuk mulai, dan issue
