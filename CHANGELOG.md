@@ -22,6 +22,11 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   and only a quoted field that contains `""` gets its own copy. `read_str` is
   now built on it, so there is one parser. On the 1 MiB benchmark `records` reads 299 to 354
   MiB/s and `read_str` 106 to 116 MiB/s (three runs on one machine).
+- `reliakit-json`: a test that feeds tool-call documents (escapes, UTF-8
+  characters of 1 to 4 bytes, nesting, numbers) one byte at a time and checks
+  the `PushStreamer` snapshot at every cut point: it parses again from
+  `to_compact_string`, it never shrinks, and the last one equals `parse`.
+  Library code is unchanged.
 
 ### Changed
 
