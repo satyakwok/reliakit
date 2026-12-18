@@ -1,4 +1,4 @@
-<p align="center">
+<img width="1917" height="1078" alt="image" src="https://github.com/user-attachments/assets/9a3a7368-80de-4472-87c9-773841e8477e" /><p align="center">
   <img src="./assets/reliakit-logo.png" alt="Reliakit" width="520">
 </p>
 
@@ -493,6 +493,14 @@ request for non-trivial changes so the direction can be discussed first.
 See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for guidelines, [`CHANGELOG.md`](./CHANGELOG.md)
 for release notes, [`RELEASING.md`](./RELEASING.md) for the release process, and
 [`SECURITY.md`](./SECURITY.md) for vulnerability reporting.
+
+## Contributors
+
+Thank you to everyone who has contributed to Reliakit.
+
+<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
+</a>
 
 ## Star History
 
