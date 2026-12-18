@@ -49,6 +49,10 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
 
+## reliakit-json 1.2.1 - 2026-12-18
+
+- Docs and metadata: keywords, README demo
+
 ## reliakit-csv 1.1.0 - 2026-12-16
 
 ### Added
