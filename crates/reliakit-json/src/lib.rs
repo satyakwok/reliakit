@@ -121,6 +121,12 @@ pub use stream::{JsonEvent, NumberToken, Streamer, StringToken};
 pub use value::{JsonMember, JsonObject, JsonValue};
 pub use write::{to_compact_string, to_compact_vec};
 
+/// Compiles and runs the examples in the README as doctests. Some of them
+/// need the optional features, so they run with all of them on.
+#[cfg(all(doctest, feature = "canonical", feature = "validate"))]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

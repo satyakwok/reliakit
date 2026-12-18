@@ -16,6 +16,41 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   misuse. A CI job builds and runs every Rust example in the references against
   the workspace crates (examples that need tokio are skipped) and requires the
   checker to report no errors on them.
+- `reliakit-csv` 1.2.0 (not yet released): `records` and
+  `records_with_limits` read CSV one record at a time. Same grammar, limits and
+  errors as `read_str`; each `CsvRecord` borrows its fields from the input,
+  and only a quoted field that contains `""` gets its own copy. `read_str` is
+  now built on it, so there is one parser. On the 1 MiB benchmark `records` reads 299 to 354
+  MiB/s and `read_str` 106 to 116 MiB/s (three runs on one machine).
+- `reliakit-json`: a test that feeds tool-call documents (escapes, UTF-8
+  characters of 1 to 4 bytes, nesting, numbers) one byte at a time and checks
+  the `PushStreamer` snapshot at every cut point: it parses again from
+  `to_compact_string`, it never shrinks, and the last one equals `parse`.
+  Library code is unchanged.
+
+### Changed
+
+- `reliakit-csv` 1.2.0 (not yet released): `read_str` and
+  `read_str_with_limits` scan bytes instead of first collecting every
+  character with its offset (16 bytes per character), make one allocation per
+  field, check the field size limit once per field, and compute line and column
+  only for an error. Records and errors (kind, offset, line, column, record,
+  field) are unchanged: a differential test and the `csv_read` fuzz target
+  compare it with the 1.1.0 reader, kept in the tests. On the 1 MiB
+  `csv::read_str` benchmark it reads 77 to 86 MiB/s, against 52 to 58 MiB/s
+  before (three interleaved runs on one machine).
+- `reliakit-csv` 1.2.0 (not yet released): `from_csv_str` and its variants
+  decode while reading instead of after reading the whole input. The error
+  order is unchanged: a read error anywhere in the input still wins over a
+  header or decode error.
+- `reliakit-json` docs: `JsonLimits::new` and the README no longer call the
+  default profile "conservative", so it is not mistaken for the tighter
+  `JsonLimits::conservative()`. The limits are unchanged.
+- `reliakit-json` README: a "Using it with an LLM client" section. It feeds
+  raw argument fragments from any client to `PushStreamer`, warns that some
+  clients send cumulative arguments and others deltas, and gives the total
+  cost of rendering the snapshot after every delta against rendering it
+  now and then.
 
 ### Fixed
 
@@ -26,6 +61,65 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `String` and `ToString`, from `alloc`. The `primitives` examples now require
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
+- `reliakit-json`: every Rust example in the README now runs as a doctest
+  (with all features on). One of them, "Parse untrusted input under explicit
+  limits", did not compile before: it used an undefined `untrusted_bytes`.
+
+## reliakit-json 1.2.1 - 2026-12-18
+
+- Docs and metadata: keywords, README demo
+
+## reliakit-csv 1.1.0 - 2026-12-16
+
+### Added
+
+- Opt-in protection against formula injection (OWASP CSV Injection) for files
+  opened in spreadsheet apps. `CsvWriter::with_formula_escape(true)` writes a
+  cell that starts with `=`, `+`, `-`, `@`, tab, carriage return, line feed or
+  the full-width `＝ ＋ － ＠` with a `'` in front and always quoted, and quotes
+  every cell that contains `;`, the list separator in many locales, so a cell
+  such as `a;=1+2` is not split into a formula cell; `escape_formula_field`
+  encodes one cell the same way, for CSV built without `CsvWriter`. It changes
+  the data (`-500` becomes `'-500`), so it is off by default and the output of
+  existing writers is byte-for-byte unchanged.
+
+## reliakit 1.3.0 - 2026-12-16
+
+### Changed
+
+- The `chunk` feature now depends on `reliakit-chunk` 0.2, so
+  `reliakit::chunk` also offers the keyed mode. The FastCDC items and their
+  cut points are unchanged.
+
+## reliakit-chunk 0.2.0 - 2026-12-16
+
+### Added
+
+- A keyed mode, Chk-PHTE from Truong, Merz, Scarlata, Günther, Paterson,
+  "Breaking and Fixing Content-Defined Chunking" (IACR ePrint 2025/558,
+  section 4.2), for when chunk sizes are visible to someone untrusted. New items: `KeyedConfig`,
+  `KeyedConfigError`, `BITS_MIN`, `BITS_MAX`, `ChunkPrf`, `ChunkKey`,
+  `ChunkKeyError`, `keyed_chunks`, `KeyedChunks`, `KeyedChunker` and
+  `KeyedReadChunker` (`std`). The caller provides the block cipher (AES-128)
+  through `ChunkPrf`; the crate has no cipher code and stays dependency-free.
+  Per-byte hash values and cut decisions match the authors' reference code
+  (secure-kcdc commit f3d9c50) on vectors generated outside the workspace.
+  Keys whose cipher cuts on the empty window are rejected, which the paper
+  does not do; the RFC `docs/rfcs/reliakit-chunk-keyed.md` gives the cost in
+  the bound. The keyed mode is much slower than the FastCDC mode; see
+  `bench/chunk-keyed`. The FastCDC mode, `GearTable::with_seed` and all of
+  their cut points are unchanged.
+- `examples/chunk-keyed-aes`: the AES-128 example of the keyed mode, in its own
+  workspace (it depends on `aes`, `hkdf` and `sha2`). CI builds, tests and
+  runs it, and checks that the `reliakit-chunk` README shows it exactly.
+- CI: a constant-time job that compiles the keyed mode's field arithmetic,
+  rolling update and block encoding for x86_64 and aarch64 and fails on any
+  conditional branch in them (`.github/scripts/ct_check.py`).
+
+### Changed
+
+- README and docs: `GearTable::with_seed` is described as what it is, one
+  `u64` XORed into the gear table, and not a security feature.
 
 ## reliakit-csv 1.0.1 - 2026-12-14
 

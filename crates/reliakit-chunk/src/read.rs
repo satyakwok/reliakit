@@ -28,6 +28,11 @@ pub struct ChunkData<'a> {
 }
 
 impl<'a> ChunkData<'a> {
+    /// A chunk at stream `offset`, for the other readers in the crate.
+    pub(crate) const fn from_parts(offset: u64, data: &'a [u8]) -> Self {
+        Self { offset, data }
+    }
+
     /// The offset of the chunk in the stream, counted from the first byte read.
     ///
     /// ```

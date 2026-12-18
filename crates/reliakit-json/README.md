@@ -12,6 +12,51 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/satyakwok/reliakit/blob/main/LICENSE)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-success)](https://github.com/satyakwok/reliakit#footprint)
 
+Read an LLM's JSON while it is still streaming. Feed each token to a
+`PushStreamer` and read the partial document with `snapshot`:
+
+<!-- examples/llm_stream.rs -->
+```rust
+use reliakit_json::{JsonError, JsonLimits, JsonValue, PushEvent, PushStreamer};
+
+fn main() -> Result<(), JsonError> {
+    // Tokens of a tool call, split wherever the model splits them.
+    let tokens = [
+        r#"{"city": "Jak"#,
+        r#"arta", "note": "bring an"#,
+        r#" umbrella, rain after"#,
+        r#" 3 pm"}"#,
+    ];
+
+    let mut streamer = PushStreamer::with_snapshot(JsonLimits::default());
+    for token in tokens {
+        streamer.feed(token.as_bytes())?;
+        streamer.advance()?;
+        // The document parsed so far, readable before it is complete.
+        let note = streamer
+            .snapshot()
+            .and_then(JsonValue::as_object)
+            .and_then(|call| call.get("note"))
+            .and_then(JsonValue::as_str);
+        println!("note so far: {note:?}");
+    }
+
+    // No more tokens: a cut-off document would be an error here.
+    streamer.finish()?;
+    assert_eq!(streamer.advance()?, PushEvent::Eof);
+    Ok(())
+}
+```
+
+Output:
+
+```text
+note so far: None
+note so far: Some("bring an")
+note so far: Some("bring an umbrella, rain after")
+note so far: Some("bring an umbrella, rain after 3 pm")
+```
+
 A **strict, bounded, and deterministic** JSON library for Rust.
 
 `reliakit-json` is built for systems that process **untrusted** JSON or need
@@ -81,14 +126,16 @@ Parse untrusted input under explicit limits:
 use reliakit_json::{parse_with_limits, JsonLimits};
 
 let limits = JsonLimits::conservative().with_max_depth(16);
+let untrusted_bytes = br#"{"user":"ops"}"#;
 match parse_with_limits(untrusted_bytes, limits) {
     Ok(value) => { /* use it */ }
     Err(err)  => eprintln!("rejected: {err}"), // e.g. "limit exceeded: nesting depth at byte ..."
 }
 ```
 
-[`parse`] and [`parse_str`] apply [`JsonLimits::new`] (a conservative default)
-automatically; there is no implicitly unlimited entry point.
+[`parse`] and [`parse_str`] apply [`JsonLimits::new`] automatically. It is the
+default profile (`JsonLimits::default()` is the same), looser than
+`JsonLimits::conservative()`. There is no implicitly unlimited entry point.
 
 ## API
 
@@ -192,31 +239,110 @@ Time to stream a whole tool call, keeping a current partial value after
 every chunk. The libraries that repair partial JSON re-read the whole buffer
 after each chunk, so their time grows with the square of the document size;
 `PushStreamer` and json-stream-parser read each byte once.
-json-stream-parser is faster at 1-byte chunks on the 10 and 100 KiB
-documents. It is lenient, though: it
-accepts `te` as `true` and shows nested containers that are still open as
-`null`.
+At 1-byte chunks json-stream-parser is about level: faster on the 1 KiB
+document, slower on 10 KiB, within 1% of the events-only mode on 100 KiB. It
+is lenient, though: it accepts `te` as `true`, and shows a container that is
+still open inside an object as `null` (inside an array, it leaves it out).
 
 | Document | Chunk | reliakit-json snapshot | reliakit-json events only | partial-json-fixer `fix_json_parse` | partial-json-fixer `fix_json` + serde_json | jsonrepair-rs + serde_json | json-stream-parser |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 KiB | 1 B | 0.121 ms | 0.107 ms | 1.349 ms | 4.960 ms | 9.540 ms | 0.110 ms |
-| 1 KiB | 5 B | 0.052 ms | 0.075 ms | 0.347 ms | 1.163 ms | 2.364 ms | 0.104 ms |
-| 1 KiB | 20 B | 0.028 ms | 0.018 ms | 0.107 ms | 0.266 ms | 0.360 ms | 0.069 ms |
-| 1 KiB | 50 B | 0.021 ms | 0.015 ms | 0.029 ms | 0.104 ms | 0.135 ms | 0.088 ms |
-| 10 KiB | 1 B | 1.102 ms | 1.066 ms | 119.2 ms | 384.3 ms | 529.9 ms | 0.945 ms |
-| 10 KiB | 5 B | 0.389 ms | 0.302 ms | 22.1 ms | 74.5 ms | 98.5 ms | 0.735 ms |
-| 10 KiB | 20 B | 0.213 ms | 0.130 ms | 5.092 ms | 20.1 ms | 30.8 ms | 0.842 ms |
-| 10 KiB | 50 B | 0.146 ms | 0.100 ms | 2.035 ms | 8.488 ms | 11.0 ms | 0.748 ms |
-| 100 KiB | 1 B | 12.0 ms | 14.6 ms | 10.93 s (3 runs) | 31.98 s (3 runs) | 48.83 s (3 runs) | 9.212 ms |
-| 100 KiB | 5 B | 3.769 ms | 3.019 ms | 1.94 s | 7.45 s (3 runs) | 11.68 s (3 runs) | 8.024 ms |
-| 100 KiB | 20 B | 1.862 ms | 1.286 ms | 541.9 ms | 1.93 s | 3.16 s (7 runs) | 8.481 ms |
-| 100 KiB | 50 B | 1.605 ms | 1.035 ms | 210.0 ms | 803.3 ms | 1.19 s | 7.615 ms |
+| 1 KiB | 1 B | 0.104 ms | 0.087 ms | 1.237 ms | 4.391 ms | 6.480 ms | 0.072 ms |
+| 1 KiB | 5 B | 0.029 ms | 0.022 ms | 0.188 ms | 0.850 ms | 1.872 ms | 0.112 ms |
+| 1 KiB | 20 B | 0.031 ms | 0.019 ms | 0.096 ms | 0.331 ms | 0.437 ms | 0.093 ms |
+| 1 KiB | 50 B | 0.027 ms | 0.015 ms | 0.042 ms | 0.104 ms | 0.147 ms | 0.097 ms |
+| 10 KiB | 1 B | 0.838 ms | 0.728 ms | 80.5 ms | 328.3 ms | 502.6 ms | 1.117 ms |
+| 10 KiB | 5 B | 0.332 ms | 0.263 ms | 18.2 ms | 61.4 ms | 92.6 ms | 0.711 ms |
+| 10 KiB | 20 B | 0.166 ms | 0.118 ms | 3.941 ms | 15.4 ms | 24.7 ms | 0.685 ms |
+| 10 KiB | 50 B | 0.143 ms | 0.083 ms | 1.464 ms | 5.683 ms | 8.646 ms | 0.656 ms |
+| 100 KiB | 1 B | 7.867 ms | 7.225 ms | 8.46 s (3 runs) | 32.34 s (3 runs) | 51.80 s (3 runs) | 7.264 ms |
+| 100 KiB | 5 B | 2.731 ms | 2.148 ms | 1.66 s | 6.09 s (4 runs) | 10.16 s (3 runs) | 7.601 ms |
+| 100 KiB | 20 B | 1.773 ms | 1.167 ms | 460.1 ms | 1.67 s | 2.62 s (8 runs) | 8.045 ms |
+| 100 KiB | 50 B | 1.444 ms | 1.032 ms | 173.3 ms | 652.3 ms | 998.5 ms | 7.053 ms |
 
 Median of up to 11 runs (fewer where a run takes seconds, as noted), each
-library given the same chunks, on a shared 6-vCPU AMD EPYC VM under load,
-rustc 1.100.1, release profile. The final value of every library was checked
-against `parse`. Setup, full source and the command are in
-[the RFC](https://github.com/satyakwok/reliakit/blob/main/docs/rfcs/reliakit-json-push-streamer.md#follow-up-filled-in-after-implementation).
+library given the same chunks; the final value of every library was checked
+against `parse`. Run on an AMD EPYC VM with 6 vCPUs (shared, so small rows
+vary by 20% or more between runs), Ubuntu 24.04, rustc 1.100.1, release
+profile. Source, pinned versions and the command:
+[`bench/partial-json-compare`](https://github.com/satyakwok/reliakit/tree/main/bench/partial-json-compare).
+
+## Using it with an LLM client
+
+LLM client libraries hand over a tool call's arguments as raw JSON text in
+pieces. Feed those pieces to a `PushStreamer` as they come, from any client,
+and show its snapshot from time to time:
+
+```rust
+use reliakit_json::{JsonError, JsonLimits, PushEvent, PushStreamer, to_compact_string};
+
+fn main() -> Result<(), JsonError> {
+    // Raw argument fragments, as a client hands them over.
+    let fragments = [r#"{"path":"notes.md","#, r#""content":"line 1\nli"#, r#"ne 2"}"#];
+
+    let mut streamer = PushStreamer::with_snapshot(JsonLimits::default());
+    let mut since_render = 0;
+    for fragment in fragments {
+        streamer.feed(fragment.as_bytes())?;
+        streamer.advance()?;
+        // Render now and then, not after every fragment.
+        since_render += fragment.len();
+        if since_render >= 16 {
+            if let Some(snapshot) = streamer.snapshot() {
+                println!("so far: {}", to_compact_string(snapshot));
+            }
+            since_render = 0;
+        }
+    }
+
+    // The call ended: invalid or cut-off JSON is an error here.
+    streamer.finish()?;
+    assert_eq!(streamer.advance()?, PushEvent::Eof);
+    let args = streamer.snapshot().and_then(|doc| doc.as_object());
+    let content = args.and_then(|args| args.get("content")).and_then(|c| c.as_str());
+    assert_eq!(content, Some("line 1\nline 2"));
+    Ok(())
+}
+```
+
+A client does not need reliakit-json for this: rig-core, for one, has its own
+`parse_partial_arguments` for display. What `PushStreamer` adds is a strict
+parser that reads each byte a bounded number of times, and a precise error
+(byte offset, line, column, path) from `finish` when the model wrote invalid
+JSON.
+
+Check what your client hands over before feeding it. Some clients give only
+the new fragment (a delta), others the whole argument text so far
+(cumulative), and the same client can do both depending on the adapter or its
+configuration. genai 0.7 is an example: its Anthropic and Bedrock adapters
+send cumulative text, its OpenAI adapter sends cumulative text only when
+`capture_tool_calls` is on and a delta otherwise. Feeding cumulative text as
+if it were a delta repeats data and the parse fails. For cumulative text,
+keep how many bytes were fed and feed only the rest.
+
+### Showing the snapshot
+
+`to_compact_string(snapshot)` gives the arguments received so far as JSON
+text. If the rest of the code wants a `serde_json::Value`, pass that text to
+`serde_json::from_str`. This writes the whole snapshot and parses it again,
+so it is slower than reading the snapshot directly, and too slow to do after
+every token of a large document. For a display refreshed now and then it is
+fine.
+
+Feeding is linear in the document length, but each render writes the whole
+snapshot. Rendering after every delta therefore costs, in total, time that
+grows with the square of the document size. Render on a timer or every few
+KiB instead. Totals for one document of 71,047 bytes (about 71 KB) fed in
+4-byte chunks, rendered with `to_compact_string` (no serde_json):
+
+| Rendering | Renders | Total time |
+|---|---:|---:|
+| After every delta | 17,762 | about 2.45 s |
+| Every 4 KiB | 17 | about 5 ms |
+| None (`feed` + `advance` only) | 0 | about 2.1 ms |
+
+Run on the same machine as the table above (AMD EPYC VM, 6 vCPUs, rustc
+1.100.1, release profile). These numbers measure rendering cost only; they
+are not a comparison with other parsers.
 
 ## Typed encoding
 

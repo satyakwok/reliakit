@@ -22,7 +22,15 @@ name = "collections"
 path = "collections.rs"
 harness = false
 
+[[bench]]
+name = "operations"
+path = "operations.rs"
+harness = false
+
 [dependencies]
 reliakit-collections = { path = "../crates/reliakit-collections" }
 reliakit-json = { path = "../crates/reliakit-json" }
 reliakit-codec = { path = "../crates/reliakit-codec" }
+reliakit-csv = { path = "../crates/reliakit-csv" }
+reliakit-primitives = { path = "../crates/reliakit-primitives" }
+reliakit-ratelimit = { path = "../crates/reliakit-ratelimit" }

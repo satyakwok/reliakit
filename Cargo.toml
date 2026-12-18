@@ -21,6 +21,13 @@ members = [
     "crates/reliakit",
     "benches",
 ]
+# Each has its own workspace and third-party dependencies; see its README.
+exclude = [
+    "bench/partial-json-compare",
+    "bench/chunk-keyed",
+    "examples/chunk-keyed-aes",
+    "fuzz",
+]
 resolver = "3"
 
 [workspace.package]
@@ -32,3 +39,5 @@ homepage = "https://satyakwok.dev/projects/reliakit"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# Set by the constant-time CI job to keep the checked functions out of line.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(reliakit_ct_check)"] }

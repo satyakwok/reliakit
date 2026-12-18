@@ -27,8 +27,12 @@ unsafe code.
 
 - `read_str` / `read_str_with_limits`: parse text into `Vec<Vec<String>>`,
   strictly and within bounds.
+- `records` / `records_with_limits`: the same reader, one record at a time,
+  with fields borrowed from the input.
 - `CsvWriter`: build CSV text one record at a time; a field is quoted only when
   it must be, and every record ends with `\r\n`.
+- `CsvWriter::with_formula_escape` / `escape_formula_field`: opt-in protection
+  against formula injection for files opened in spreadsheet apps.
 - `CsvField`: encode/decode a single field for the integer types, `bool`,
   `char`, `String`, `IpAddr`/`SocketAddr` types (including `V4`/`V6` forms), and `Option<T>` (an empty field is `None`).
 - `CsvEncode` / `CsvDecode`: map your record type to and from a row, with a
@@ -54,20 +58,21 @@ not a best effort.
 
 - You need a configurable dialect (other delimiters, optional quoting modes) or
   lenient parsing of messy real-world files. Use a fuller-featured CSV crate.
-- You need streaming over very large files without holding the input in memory.
+- You need to stream from `std::io` without holding the input in memory.
+  `records` reads one record at a time, but from a `&str`.
 
 ## Installation
 
 ```toml
 [dependencies]
-reliakit-csv = "1.0"
+reliakit-csv = "1.2"
 ```
 
 For `no_std` with allocation:
 
 ```toml
 [dependencies]
-reliakit-csv = { version = "1.0", default-features = false, features = ["alloc"] }
+reliakit-csv = { version = "1.2", default-features = false, features = ["alloc"] }
 ```
 
 ## Example
@@ -124,6 +129,26 @@ assert_eq!(text, "id,name\r\n1,Ada\r\n");
 assert_eq!(from_csv_str::<Row>(&text).unwrap(), rows);
 ```
 
+## Reading One Record at a Time
+
+`records` reads the same grammar, with the same limits and errors, one record
+at a time. Each record borrows its fields from the input; only a quoted field
+that contains `""` gets its own copy. Memory stays bounded by one record, and
+the iterator ends after the first error.
+
+```rust
+use reliakit_csv::records;
+
+let input = "item,qty\napple,3\n\"pear, green\",5\n";
+let mut total = 0u64;
+for record in records(input).skip(1) {
+    let record = record.unwrap();
+    // `record[0]` borrows from `input`; nothing is copied.
+    total += record[1].parse::<u64>().unwrap();
+}
+assert_eq!(total, 8);
+```
+
 ## Format
 
 A strict subset of RFC 4180:
@@ -138,6 +163,35 @@ A strict subset of RFC 4180:
   as the first, or the read fails.
 - The wire format is fixed and covered by exact-output tests; it will not change
   in a backward-incompatible way within `0.1`.
+
+## Spreadsheet Formula Injection
+
+A cell such as `=HYPERLINK(...)` can run as a formula when a CSV file is opened
+in Excel, LibreOffice Calc or Google Sheets. The writer can neutralize such
+cells, as the [OWASP CSV Injection](https://owasp.org/www-community/attacks/CSV_Injection)
+page recommends. It is off by default because it changes the data.
+
+```rust
+use reliakit_csv::{escape_formula_field, CsvWriter};
+
+let mut writer = CsvWriter::new().with_formula_escape(true);
+writer.write_record(["=1+2", "-500", "1-2"]);
+assert_eq!(writer.into_string(), "\"'=1+2\",\"'-500\",1-2\r\n");
+
+// One cell, for CSV built another way: a complete field, already quoted.
+assert_eq!(escape_formula_field("@SUM(A1)"), "\"'@SUM(A1)\"");
+```
+
+- A cell that starts with `=`, `+`, `-`, `@`, tab, `\r`, `\n` or the full-width
+  `＝ ＋ － ＠` gets a `'` in front and is always quoted. The same characters
+  later in a cell are left alone.
+- A cell that contains `;` is quoted, so spreadsheet apps in locales that use
+  `;` as the list separator do not split it into a new cell.
+- Turn it on for files people open in a spreadsheet app. Leave it off for data
+  exchanged between programs: `-500` is written as `'-500`, and a reader gets
+  the quote back.
+- It lowers the risk but does not remove it: Excel may drop the quote when a
+  file is saved and opened again, and no escaping suits every app.
 
 ## Feature Flags
 

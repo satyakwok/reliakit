@@ -60,7 +60,7 @@ Enable only the building blocks you need:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.3", features = ["ratelimit", "secret"] }
 ```
 
 ```rust
@@ -72,14 +72,14 @@ use reliakit::secret::Secret;
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", default-features = false, features = ["alloc", "primitives"] }
+reliakit = { version = "1.3", default-features = false, features = ["alloc", "primitives"] }
 ```
 
 Everything at once:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["full"] }
+reliakit = { version = "1.3", features = ["full"] }
 ```
 
 ## Examples
@@ -173,7 +173,7 @@ Rust `1.85` and newer. No nightly features are used.
 
 ## Status
 
-Published to crates.io at `1.2`. A thin re-export layer over the `reliakit-*`
+Published to crates.io at `1.3`. A thin re-export layer over the `reliakit-*`
 building blocks; its public surface is the set of feature flags, which may gain
 backward-compatible additions.
 

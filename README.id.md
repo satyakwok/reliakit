@@ -13,13 +13,14 @@ satu crate per waktu.
 
 [![CI](https://github.com/satyakwok/reliakit/actions/workflows/ci.yml/badge.svg)](https://github.com/satyakwok/reliakit/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/satyakwok/reliakit/branch/main/graph/badge.svg)](https://codecov.io/gh/satyakwok/reliakit)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/satyakwok/reliakit/badge)](https://scorecard.dev/viewer/?uri=github.com/satyakwok/reliakit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MSRV: Rust 1.85](https://img.shields.io/badge/MSRV-Rust%201.85-blue.svg)](#minimum-supported-rust-version-msrv)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-success)](#footprint)
 [![GitHub stars](https://img.shields.io/github/stars/satyakwok/reliakit?style=flat)](https://github.com/satyakwok/reliakit/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/commits/main)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/reliakit)
-
+[![Contributors](https://img.shields.io/github/contributors/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/graphs/contributors)
 <!-- ANCHOR: what -->
 
 Reliakit adalah workspace berisi crate kecil dan fokus untuk membangun software
@@ -162,7 +163,7 @@ mengambil sebuah dependency kebanyakan tidak ada di sini:
 | Codec binary kanonik | `reliakit-codec` | `CanonicalEncode` / `CanonicalDecode`, decoding yang ketat |
 | JSON ketat | `reliakit-json` | Parser ketat + limit, output deterministik, `JsonEncode` / `JsonDecode` bertipe |
 | CSV ketat | `reliakit-csv` | Reader ketat dan dibatasi + writer deterministik, `CsvEncode` / `CsvDecode` bertipe |
-| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 dengan ukuran tervalidasi, chunker streaming tanpa alokasi, titik potong permanen |
+| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 dengan ukuran tervalidasi, chunker streaming tanpa alokasi, titik potong permanen, dan mode berkunci (ePrint 2025/558) dengan block cipher milikmu sendiri |
 | Resilience | `reliakit-backoff`, `reliakit-bulkhead`, `reliakit-circuit`, `reliakit-ratelimit`, `reliakit-timeout` | Retry backoff, concurrency limiter, circuit breaker, token-bucket rate limiter, deadline, semuanya clock-agnostic |
 | Helper retry | `reliakit-retry` | `RetryPolicy` + `retry` / `retry_with_sleep` / `retry_async`; runtime-agnostic, tidak pernah sleep secara internal |
 | Pelaporan health | `reliakit-health` | Status `Health` + aggregator yang sadar-kritikalitas untuk `/health`, probe, dan halaman status |
@@ -324,7 +325,7 @@ aktifkan hanya bagian yang kamu mau:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.3", features = ["ratelimit", "secret"] }
 ```
 
 ```rust
@@ -347,8 +348,8 @@ reliakit-validate    = "1.0"
 reliakit-collections = "1.2"
 reliakit-codec       = "1.3"
 reliakit-json        = "1.2"
-reliakit-csv         = "1.0"
-reliakit-chunk       = "0.1"
+reliakit-csv         = "1.2"
+reliakit-chunk       = "0.2"
 reliakit-backoff     = "1.1"
 reliakit-retry       = "1.1"
 reliakit-bulkhead    = "1.1"
@@ -387,8 +388,8 @@ npx skills add satyakwok/reliakit
 | [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Tipe bounded collection | Sebuah collection harus tetap dalam rentang ukuran tetap. | Rilis (1.2) |
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Encoding/decoding binary kanonik | Kamu butuh byte deterministik (cache key, fixture, framing). | Rilis (1.3) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | JSON ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing JSON yang tidak terpercaya atau butuh output yang bisa diprediksi. | Rilis (1.2) |
-| [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | CSV ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing CSV yang tidak terpercaya atau butuh output yang reproducible. | Rilis (1.0) |
-| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | Kamu memecah data untuk deduplikasi, backup, atau sync dan butuh chunk yang sama setiap kali. | Rilis (0.1) |
+| [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | CSV ketat dan deterministik + encode/decode bertipe | Kamu mem-parsing CSV yang tidak terpercaya atau butuh output yang reproducible. | Rilis (1.2) |
+| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020, mode berkunci) | Kamu memecah data untuk deduplikasi, backup, atau sync dan butuh chunk yang sama setiap kali, atau ukuran chunk tidak boleh membocorkan isinya. | Rilis (0.2) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Delay retry backoff + jitter | Kamu me-retry sebuah operasi dan mau spacing yang eksplisit. | Rilis (1.1) |
 | [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Helper retry yang runtime-agnostic (sync + async) | Kamu me-retry operasi yang bisa gagal dan mau batas percobaan, backoff, dan classifier error tanpa memaksakan sebuah runtime. | Rilis (1.1) |
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | Kamu membatasi berapa operasi yang jalan sekaligus dan membuang sisanya. | Rilis (1.1) |
@@ -505,6 +506,14 @@ dulu.
 Lihat [`CONTRIBUTING.md`](./CONTRIBUTING.md) untuk panduan, [`CHANGELOG.md`](./CHANGELOG.md)
 untuk catatan rilis, [`RELEASING.md`](./RELEASING.md) untuk proses rilis, dan
 [`SECURITY.md`](./SECURITY.md) untuk pelaporan kerentanan.
+
+## Kontributor
+
+Terima kasih kepada seluruh kontributor Reliakit.
+
+<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
+</a>
 
 ## Star History
 

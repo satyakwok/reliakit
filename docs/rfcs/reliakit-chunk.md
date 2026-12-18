@@ -592,7 +592,9 @@ A chunker is not a cryptographic primitive.
 - **Seed.** `with_seed` changes the boundaries, but it is one `u64` XORed into a
   public table, only its low 48 bits have any effect, and an observer of chunk
   sizes for known content can work towards it. It raises the cost; it is not a
-  secret-key guarantee.
+  secret-key guarantee. For chunk lengths that someone untrusted can see, use
+  the keyed mode (`docs/rfcs/reliakit-chunk-keyed.md`). `with_seed` is not a
+  security feature.
 - **Custom table.** A full random table is stronger than a seed, but the same
   caveat applies: boundaries leak information about the table over time. The
   crate makes no claim about how much.
@@ -630,7 +632,8 @@ record. No claim is made that this crate is faster.
 
 Content hashing, compression, encryption, async adapters, the FastCDC 2016 and
 ronomon variants, parallel chunking, chunk storage or indexing, and deriving
-gear tables from keys.
+gear tables from keys. Keyed chunking is offered by the separate keyed mode
+instead (`docs/rfcs/reliakit-chunk-keyed.md`), not by keyed gear tables.
 
 ## 10. Test plan
 

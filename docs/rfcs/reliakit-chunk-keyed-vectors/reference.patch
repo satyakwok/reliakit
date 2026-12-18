@@ -1,0 +1,37 @@
+--- src/chunker_ref.rs	2026-12-15 23:20:39.188114833 +0700
++++ src/chunker.rs	2026-12-15 23:20:39.217114335 +0700
+@@ -139,6 +139,34 @@
+     const POLY_KDF_LABEL: &[u8] = b"chunker-poly-key";
+ }
+ 
++impl PHTEChunker {
++    // VECTOR-GEN PATCH: the polynomial state as a canonical u64.
++    pub fn state_u64(&self) -> u64 {
++        let w = self.state.to_u32_words();
++        w[0] as u64 | (w[1] as u64) << 32
++    }
++    // VECTOR-GEN PATCH: the AES input and output exactly as `eval` builds them.
++    pub fn block_and_output(&self) -> ([u8; 16], [u8; 16]) {
++        let state_bytes = self.state.to_u32_words();
++        let block: &[u8] =
++            bytemuck::try_cast_slice(&state_bytes).expect("Failed to cast state to AES block");
++        let mut full_block = [0u8; 16];
++        full_block[..block.len()].copy_from_slice(block);
++        let mut full_block_copy = GenericArray::from(full_block);
++        self.cipher.encrypt_block(&mut full_block_copy);
++        (full_block, full_block_copy.as_slice().try_into().unwrap())
++    }
++    // VECTOR-GEN PATCH: the derived keys, with the same HKDF calls as `new`.
++    pub fn derived_keys(master_key: &[u8; 32]) -> ([u8; 16], [u8; 8]) {
++        let hkdf = Hkdf::<Sha256>::new(None, master_key);
++        let mut aes_key = [0u8; 16];
++        hkdf.expand(Self::AES_KDF_LABEL, &mut aes_key).expect("Failed to generate AES key");
++        let mut poly_key_raw = [0u8; 8];
++        hkdf.expand(Self::POLY_KDF_LABEL, &mut poly_key_raw).expect("Failed to generate poly key");
++        (aes_key, poly_key_raw)
++    }
++}
++
+ impl FSWChunker for PHTEChunker {
+     fn window_size() -> usize {
+         Self::WINDOW_SIZE

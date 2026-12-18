@@ -13,6 +13,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use reliakit_codec::{decode_from_slice, encode_to_vec};
+use reliakit_csv::{CsvLimits, CsvWriter, read_str_with_limits, records_with_limits};
 use reliakit_json::{JsonEvent, JsonLimits, Streamer, parse, parse_with_limits};
 
 /// Run `op` for at least ~300ms, then report nanoseconds per operation and
@@ -308,6 +309,64 @@ fn codec_byte_buffers() {
     });
 }
 
+/// About `target` bytes of CSV records: an id, a name, a number, a note that
+/// is quoted when it holds a comma or a quote, and a formula-like cell.
+fn csv_records(target: usize) -> Vec<[String; 5]> {
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    let mut records = Vec::new();
+    let mut size = 0;
+    let mut i = 0u64;
+    while size < target {
+        let note = match rng.below(4) {
+            0 => format!("plain note {i}"),
+            1 => format!("note, with a comma {i}"),
+            2 => format!("said \"hello\" {i}"),
+            _ => format!("caf\u{e9} na\u{ef}ve {i}"),
+        };
+        let record = [
+            i.to_string(),
+            format!("service-{i}"),
+            format!("{}.{}", rng.below(100_000), rng.below(100)),
+            note,
+            format!("={}+{}", rng.below(1000), rng.below(1000)),
+        ];
+        size += record.iter().map(|field| field.len() + 1).sum::<usize>() + 1;
+        records.push(record);
+        i += 1;
+    }
+    records
+}
+
+fn write_csv(records: &[[String; 5]], formula_escape: bool) -> String {
+    let mut writer = CsvWriter::new().with_formula_escape(formula_escape);
+    for record in records {
+        writer.write_record(record);
+    }
+    writer.into_string()
+}
+
+fn csv_workloads() {
+    const MIB: usize = 1024 * 1024;
+    let records = csv_records(MIB);
+    let text = write_csv(&records, false);
+    let limits = CsvLimits::permissive();
+    bench("csv::read_str 1MiB", text.len(), || {
+        black_box(read_str_with_limits(black_box(&text), &limits).unwrap());
+    });
+    bench("csv::records 1MiB", text.len(), || {
+        for record in records_with_limits(black_box(&text), &limits) {
+            black_box(record.unwrap());
+        }
+    });
+    bench("csv::write 1MiB", text.len(), || {
+        black_box(write_csv(black_box(&records), false));
+    });
+    let escaped = write_csv(&records, true);
+    bench("csv::write formula escape 1MiB", escaped.len(), || {
+        black_box(write_csv(black_box(&records), true));
+    });
+}
+
 fn main() {
     println!("reliakit serialization benchmarks (zero-dependency harness)\n");
 
@@ -334,7 +393,9 @@ fn main() {
 
     codec_byte_buffers();
 
+    csv_workloads();
+
     println!(
-        "\npayloads: json {json_bytes} B (200 records), codec {enc_len} B (500 records), byte buffers 1 MiB each"
+        "\npayloads: json {json_bytes} B (200 records), codec {enc_len} B (500 records), byte buffers and CSV 1 MiB each"
     );
 }

@@ -12,6 +12,7 @@ secrets, bounded inputs, deterministic data, and runtime-agnostic resilience.
 
 [![CI](https://github.com/satyakwok/reliakit/actions/workflows/ci.yml/badge.svg)](https://github.com/satyakwok/reliakit/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/satyakwok/reliakit/branch/main/graph/badge.svg)](https://codecov.io/gh/satyakwok/reliakit)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/satyakwok/reliakit/badge)](https://scorecard.dev/viewer/?uri=github.com/satyakwok/reliakit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MSRV: Rust 1.85](https://img.shields.io/badge/MSRV-Rust%201.85-blue.svg)](#minimum-supported-rust-version-msrv)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-success)](#footprint)
@@ -158,7 +159,7 @@ dependency mostly aren't here:
 | Canonical binary codec | `reliakit-codec` | `CanonicalEncode` / `CanonicalDecode`, strict decoding |
 | Strict JSON | `reliakit-json` | Strict parser + limits, deterministic output, typed `JsonEncode` / `JsonDecode` |
 | Strict CSV | `reliakit-csv` | Strict, bounded reader + deterministic writer, typed `CsvEncode` / `CsvDecode` |
-| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 with validated sizes, a streaming chunker without allocation, permanent cut points |
+| Content-defined chunking | `reliakit-chunk` | FastCDC 2020 with validated sizes, a streaming chunker without allocation, permanent cut points, and a keyed mode (ePrint 2025/558) with your own block cipher |
 | Resilience | `reliakit-backoff`, `reliakit-bulkhead`, `reliakit-circuit`, `reliakit-ratelimit`, `reliakit-timeout` | Retry backoff, concurrency limiter, circuit breaker, token-bucket rate limiter, deadlines, all clock-agnostic |
 | Retry helper | `reliakit-retry` | `RetryPolicy` + `retry` / `retry_with_sleep` / `retry_async`; runtime-agnostic, never sleeps internally |
 | Health reporting | `reliakit-health` | `Health` status + criticality-aware aggregator for `/health`, probes, and status pages |
@@ -316,7 +317,7 @@ pieces you want:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["ratelimit", "secret"] }
+reliakit = { version = "1.3", features = ["ratelimit", "secret"] }
 ```
 
 ```rust
@@ -339,8 +340,8 @@ reliakit-validate    = "1.0"
 reliakit-collections = "1.2"
 reliakit-codec       = "1.3"
 reliakit-json        = "1.2"
-reliakit-csv         = "1.0"
-reliakit-chunk       = "0.1"
+reliakit-csv         = "1.2"
+reliakit-chunk       = "0.2"
 reliakit-backoff     = "1.1"
 reliakit-retry       = "1.1"
 reliakit-bulkhead    = "1.1"
@@ -378,8 +379,8 @@ npx skills add satyakwok/reliakit
 | [`reliakit-collections`](https://crates.io/crates/reliakit-collections) | Bounded collection types | A collection must stay within a fixed size range. | Published (1.2) |
 | [`reliakit-codec`](https://crates.io/crates/reliakit-codec) | Canonical binary encoding/decoding | You need deterministic bytes (cache keys, fixtures, framing). | Published (1.3) |
 | [`reliakit-json`](https://crates.io/crates/reliakit-json) | Strict, deterministic JSON + typed encode/decode | You parse untrusted JSON or need predictable output. | Published (1.2) |
-| [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | Strict, deterministic CSV + typed encode/decode | You parse untrusted CSV or need reproducible output. | Published (1.0) |
-| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020) | You split data for deduplication, backup, or sync and need the same chunks every time. | Published (0.1) |
+| [`reliakit-csv`](https://crates.io/crates/reliakit-csv) | Strict, deterministic CSV + typed encode/decode | You parse untrusted CSV or need reproducible output. | Published (1.2) |
+| [`reliakit-chunk`](https://crates.io/crates/reliakit-chunk) | Content-defined chunking (FastCDC 2020, keyed mode) | You split data for deduplication, backup, or sync and need the same chunks every time, or chunk sizes must not reveal the content. | Published (0.2) |
 | [`reliakit-backoff`](https://crates.io/crates/reliakit-backoff) | Retry backoff delays + jitter | You retry an operation and want explicit spacing. | Published (1.1) |
 | [`reliakit-retry`](https://crates.io/crates/reliakit-retry) | Runtime-agnostic retry helper (sync + async) | You retry fallible operations and want attempt limits, backoff, and an error classifier without forcing a runtime. | Published (1.1) |
 | [`reliakit-bulkhead`](https://crates.io/crates/reliakit-bulkhead) | Concurrency limiter (counting semaphore) | You cap how many operations run at once and shed the rest. | Published (1.1) |
@@ -492,6 +493,14 @@ request for non-trivial changes so the direction can be discussed first.
 See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for guidelines, [`CHANGELOG.md`](./CHANGELOG.md)
 for release notes, [`RELEASING.md`](./RELEASING.md) for the release process, and
 [`SECURITY.md`](./SECURITY.md) for vulnerability reporting.
+
+## Contributors
+
+Thank you to everyone who has contributed to Reliakit.
+
+<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
+</a>
 
 ## Star History
 

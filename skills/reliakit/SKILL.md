@@ -53,10 +53,10 @@ Say so plainly instead of forcing it:
 | Validated types (Port, Email, bounded strings) | `reliakit-primitives` | 1.1 | references/boundaries.md |
 | Report every invalid field at once | `reliakit-validate` | 1.0 | references/boundaries.md |
 | Parse untrusted JSON safely | `reliakit-json` | 1.2 | references/boundaries.md |
-| Parse untrusted CSV safely | `reliakit-csv` | 1.0 | references/boundaries.md |
+| Parse untrusted CSV safely | `reliakit-csv` | 1.2 | references/boundaries.md |
 | Size-capped Vec/Map/Set, ring buffer | `reliakit-collections` | 1.2 | references/boundaries.md |
 | Byte-stable encoding to hash or sign | `reliakit-codec` | 1.3 | references/boundaries.md |
-| Content-defined chunking (dedup, sync) | `reliakit-chunk` | 0.1 | references/other.md |
+| Content-defined chunking (dedup, sync) | `reliakit-chunk` | 0.2 | references/other.md |
 | Score several signals and pick an action | `reliakit-decide` | 1.0 | references/other.md |
 
 Versions are the current releases; use them in `Cargo.toml` as shown below.
@@ -76,7 +76,7 @@ or the umbrella crate with one feature per crate, reached as `reliakit::<name>`:
 
 ```toml
 [dependencies]
-reliakit = { version = "1.2", features = ["retry", "backoff", "circuit", "ratelimit", "timeout"] }
+reliakit = { version = "1.3", features = ["retry", "backoff", "circuit", "ratelimit", "timeout"] }
 ```
 
 For `no_std`, set `default-features = false` and enable `alloc` where the crate

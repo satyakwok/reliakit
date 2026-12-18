@@ -97,6 +97,11 @@ pub struct Chunk {
 }
 
 impl Chunk {
+    /// A chunk of `len` bytes at `offset`, for the other chunkers in the crate.
+    pub(crate) const fn from_parts(offset: usize, len: usize) -> Self {
+        Self { offset, len }
+    }
+
     /// The offset of the first byte of the chunk in the slice.
     ///
     /// ```

@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use crate::error::{CsvDecodeError, CsvFromStrError};
 use crate::limits::CsvLimits;
-use crate::reader::read_str_with_limits;
+use crate::reader::records_with_limits;
 use crate::writer::CsvWriter;
 
 /// A record type that can be written as a CSV row.
@@ -75,21 +75,18 @@ pub fn from_csv_str_with_limits<T: CsvEncode + CsvDecode>(
     input: &str,
     limits: &CsvLimits,
 ) -> Result<Vec<T>, CsvFromStrError> {
-    let records = read_str_with_limits(input, limits)?;
-    let mut rows = records.into_iter();
-
-    match rows.next() {
-        None => Ok(Vec::new()),
-        Some(header) => {
-            let expected = T::header();
-            if header.len() != expected.len()
-                || header.iter().zip(expected.iter()).any(|(a, b)| a != b)
-            {
-                return Err(CsvDecodeError::header_mismatch().at_record(0).into());
-            }
-            decode_rows::<T>(rows, 1)
+    let expected = T::header();
+    decode_records(input, limits, |index, fields| {
+        if index > 0 {
+            return T::decode_fields(fields)
+                .map(Some)
+                .map_err(|error| error.at_record(index));
         }
-    }
+        if fields != expected.as_slice() {
+            return Err(CsvDecodeError::header_mismatch().at_record(0));
+        }
+        Ok(None)
+    })
 }
 
 /// Reads headerless CSV text into typed records, decoding every record.
@@ -102,22 +99,42 @@ pub fn from_csv_str_headerless_with_limits<T: CsvDecode>(
     input: &str,
     limits: &CsvLimits,
 ) -> Result<Vec<T>, CsvFromStrError> {
-    let records = read_str_with_limits(input, limits)?;
-    decode_rows::<T>(records.into_iter(), 0)
+    decode_records(input, limits, |index, fields| {
+        T::decode_fields(fields)
+            .map(Some)
+            .map_err(|error| error.at_record(index))
+    })
 }
 
-/// Decodes an iterator of string records into typed values, numbering record
-/// errors from `base_record`.
-fn decode_rows<T: CsvDecode>(
-    rows: impl Iterator<Item = Vec<String>>,
-    base_record: usize,
+/// Reads `input` record by record and decodes each with `decode`, which gets
+/// the record's index and fields and returns a value, `None` for a record to
+/// skip (the header), or an error.
+///
+/// A read error anywhere in the input wins over a header or decode error, as
+/// when the whole input was read before decoding: after the first decode
+/// error, decoding stops but reading goes on to the end, and that error is
+/// returned only if the rest of the input reads cleanly.
+fn decode_records<T>(
+    input: &str,
+    limits: &CsvLimits,
+    mut decode: impl FnMut(usize, &[&str]) -> Result<Option<T>, CsvDecodeError>,
 ) -> Result<Vec<T>, CsvFromStrError> {
     let mut out = Vec::new();
-    for (offset, record) in rows.enumerate() {
-        let refs: Vec<&str> = record.iter().map(String::as_str).collect();
-        let value =
-            T::decode_fields(&refs).map_err(|error| error.at_record(base_record + offset))?;
-        out.push(value);
+    let mut first_error: Option<CsvDecodeError> = None;
+    for (index, record) in records_with_limits(input, limits).enumerate() {
+        let record = record?;
+        if first_error.is_some() {
+            continue;
+        }
+        let fields: Vec<&str> = record.iter().collect();
+        match decode(index, &fields) {
+            Ok(Some(value)) => out.push(value),
+            Ok(None) => {}
+            Err(error) => first_error = Some(error),
+        }
     }
-    Ok(out)
+    match first_error {
+        Some(error) => Err(error.into()),
+        None => Ok(out),
+    }
 }

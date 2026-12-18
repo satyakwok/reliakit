@@ -27,6 +27,11 @@ pub struct Push {
 }
 
 impl Push {
+    /// A result, for the other chunkers in the crate.
+    pub(crate) const fn from_parts(consumed: usize, cut: Option<u64>) -> Self {
+        Self { consumed, cut }
+    }
+
     /// How many bytes of the input were read.
     ///
     /// At least 1 when the input was not empty. The bytes after that were not

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "reliakit"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reliakit-backoff",
  "reliakit-bulkhead",
@@ -36,7 +36,10 @@ version = "0.0.0"
 dependencies = [
  "reliakit-codec",
  "reliakit-collections",
+ "reliakit-csv",
  "reliakit-json",
+ "reliakit-primitives",
+ "reliakit-ratelimit",
 ]
 
 [[package]]
@@ -45,7 +48,7 @@ version = "1.1.0"
 
 [[package]]
 name = "reliakit-chunk"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "reliakit-circuit"
@@ -73,7 +76,7 @@ version = "1.0.0"
 
 [[package]]
 name = "reliakit-csv"
-version = "1.0.1"
+version = "1.2.0"
 
 [[package]]
 name = "reliakit-decide"
@@ -94,7 +97,7 @@ version = "1.0.0"
 
 [[package]]
 name = "reliakit-json"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "reliakit-primitives",
  "reliakit-validate",

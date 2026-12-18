@@ -966,6 +966,12 @@ benchmark is the measure.
 
 ### Competitor benchmark
 
+The benchmark is now in the repository, in `bench/partial-json-compare/`
+(its own workspace, exact version pins, committed lockfile; edition 2024 and
+two clippy fixes that do not change what is measured), with a check of the
+json-stream-parser claims. The reliakit-json README shows a later run of it;
+the numbers below are the run this RFC was written with.
+
 Set up as in section 13, with these details:
 
 - The documents are tool calls of exactly 1024, 10240 and 102400 bytes:

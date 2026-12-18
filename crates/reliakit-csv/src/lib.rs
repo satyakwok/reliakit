@@ -18,7 +18,8 @@
 //! A field is quoted only when required, and every record ends with CRLF. That
 //! mapping is stable and will not change in a backwards-incompatible way without
 //! a major version bump, so the output is safe for fixtures, diffing, hashing,
-//! and signing.
+//! and signing. Formula escaping, which changes the text, is off unless you
+//! turn it on.
 //!
 //! # Records
 //!
@@ -37,6 +38,27 @@
 //! let mut writer = CsvWriter::new();
 //! writer.write_record(["a", "b,c"]);
 //! assert_eq!(writer.into_string(), "a,\"b,c\"\r\n");
+//! ```
+//!
+//! # Reading one record at a time
+//!
+//! [`records`] reads the same grammar, with the same limits and errors, one
+//! record at a time instead of building the whole result. Each [`CsvRecord`]
+//! borrows its fields from the input; only a quoted field that contains `""`
+//! gets its own copy. Memory stays bounded by one record, and the iterator
+//! ends after the first error. [`read_str`] is built on it.
+//!
+//! ```
+//! use reliakit_csv::records;
+//!
+//! let input = "item,qty\napple,3\n\"pear, green\",5\n";
+//! let mut total = 0u64;
+//! for record in records(input).skip(1) {
+//!     let record = record.unwrap();
+//!     // `record[0]` borrows from `input`; nothing is copied.
+//!     total += record[1].parse::<u64>().unwrap();
+//! }
+//! assert_eq!(total, 8);
 //! ```
 //!
 //! # Strictness
@@ -106,6 +128,28 @@
 //! [`CsvField`], which is implemented for the integer types, `bool`, `char`, `String`,
 //! `IpAddr`/`SocketAddr` types (including `V4`/`V6` forms), and `Option<T>`.
 //!
+//! # Spreadsheet formula injection
+//!
+//! A cell such as `=HYPERLINK(...)` can run as a formula when a CSV file is
+//! opened in Excel, LibreOffice Calc or Google Sheets ([OWASP CSV Injection]).
+//! [`CsvWriter::with_formula_escape`] puts a `'` in front of every cell that
+//! starts like a formula and quotes it, and quotes every cell that contains
+//! `;`, the list separator in many locales; [`escape_formula_field`] does the
+//! same for one cell. Both change the data (`-500` becomes `'-500`), so the writer
+//! leaves it off by default: turn it on for files people open in a spreadsheet
+//! app, and leave it off for data exchanged between programs.
+//!
+//! ```
+//! use reliakit_csv::{escape_formula_field, CsvWriter};
+//!
+//! let mut writer = CsvWriter::new().with_formula_escape(true);
+//! writer.write_record(["=1+2", "-500", "1-2"]);
+//! assert_eq!(writer.into_string(), "\"'=1+2\",\"'-500\",1-2\r\n");
+//!
+//! // One cell, for CSV built another way: a complete field, already quoted.
+//! assert_eq!(escape_formula_field("@SUM(A1)"), "\"'@SUM(A1)\"");
+//! ```
+//!
 //! # Limits
 //!
 //! [`read_str`] applies conservative [`CsvLimits`] by default. Use
@@ -124,6 +168,7 @@
 //!   is otherwise `no_std` and always uses `alloc`.
 //!
 //! [RFC 4180]: https://www.rfc-editor.org/rfc/rfc4180
+//! [OWASP CSV Injection]: https://owasp.org/www-community/attacks/CSV_Injection
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
@@ -143,13 +188,15 @@ pub use error::{
 };
 pub use field::CsvField;
 pub use limits::CsvLimits;
-pub use reader::{read_str, read_str_with_limits};
+pub use reader::{
+    CsvRecord, CsvRecords, read_str, read_str_with_limits, records, records_with_limits,
+};
 pub use record::{
     CsvDecode, CsvEncode, from_csv_str, from_csv_str_headerless,
     from_csv_str_headerless_with_limits, from_csv_str_with_limits, to_csv_string,
     to_csv_string_headerless,
 };
-pub use writer::CsvWriter;
+pub use writer::{CsvWriter, escape_formula_field};
 
 /// Implementation details used by the `CsvEncode`/`CsvDecode` derives in
 /// `reliakit-derive`. Not part of the public API. Do not use it directly; it

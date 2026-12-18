@@ -1,0 +1,20 @@
+# Benchmark of reliakit-json's PushStreamer against other partial JSON crates.
+# Not part of the reliakit workspace and never published: it depends on
+# third-party crates, which reliakit itself must not. See README.md.
+[package]
+name = "partial-json-compare"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace, so the repository's workspace, Cargo.lock and
+# zero-dependency checks never see this crate.
+[workspace]
+
+[dependencies]
+reliakit-json = { path = "../../crates/reliakit-json" }
+# The versions that produced the numbers in the reliakit-json README.
+partial-json-fixer = "=0.5.5"
+jsonrepair-rs = "=0.2.7"
+json-stream-parser = "=0.1.5"
+serde_json = "=1.0.157"
