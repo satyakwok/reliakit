@@ -1,5 +1,4 @@
-<img width="1917" height="1078" alt="image" src="https://github.com/user-attachments/assets/9a3a7368-80de-4472-87c9-773841e8477e" /><p align="center">
-  <img src="./assets/reliakit-logo.png" alt="Reliakit" width="520">
+  <img width src="./assets/reliakit-logo.png" alt="Reliakit" width="520">
 </p>
 
 [English](./README.md) | [Bahasa Indonesia](./README.id.md)
