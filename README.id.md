@@ -492,10 +492,6 @@ di Rust tempat ia dirilis.
 
 ## Kontribusi
 
-<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
-</a>
-
 Kontribusi dipersilakan. Baru di sini? [good first issue](https://github.com/satyakwok/reliakit/labels/good%20first%20issue)
 yang dipin adalah tempat yang ramah untuk mulai, dan issue
 [help wanted](https://github.com/satyakwok/reliakit/labels/help%20wanted) butuh
@@ -510,6 +506,14 @@ dulu.
 Lihat [`CONTRIBUTING.md`](./CONTRIBUTING.md) untuk panduan, [`CHANGELOG.md`](./CHANGELOG.md)
 untuk catatan rilis, [`RELEASING.md`](./RELEASING.md) untuk proses rilis, dan
 [`SECURITY.md`](./SECURITY.md) untuk pelaporan kerentanan.
+
+## Kontributor
+
+Terima kasih kepada seluruh kontributor Reliakit.
+
+<a href="https://github.com/satyakwok/reliakit/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=satyakwok/reliakit" alt="Reliakit Contributors" />
+</a>
 
 ## Star History
 
