@@ -19,6 +19,7 @@ secrets, bounded inputs, deterministic data, and runtime-agnostic resilience.
 [![GitHub stars](https://img.shields.io/github/stars/satyakwok/reliakit?style=flat)](https://github.com/satyakwok/reliakit/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/commits/main)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/reliakit)
+[![Contributors](https://img.shields.io/github/contributors/satyakwok/reliakit)](https://github.com/satyakwok/reliakit/graphs/contributors)
 
 <!-- ANCHOR: what -->
 
