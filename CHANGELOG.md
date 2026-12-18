@@ -46,6 +46,11 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 - `reliakit-json` docs: `JsonLimits::new` and the README no longer call the
   default profile "conservative", so it is not mistaken for the tighter
   `JsonLimits::conservative()`. The limits are unchanged.
+- `reliakit-json` README: a "Using it with an LLM client" section. It feeds
+  raw argument fragments from any client to `PushStreamer`, warns that some
+  clients send cumulative arguments and others deltas, and gives the total
+  cost of rendering the snapshot after every delta against rendering it
+  now and then.
 
 ### Fixed
 
@@ -56,6 +61,9 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `String` and `ToString`, from `alloc`. The `primitives` examples now require
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
+- `reliakit-json`: every Rust example in the README now runs as a doctest
+  (with all features on). One of them, "Parse untrusted input under explicit
+  limits", did not compile before: it used an undefined `untrusted_bytes`.
 
 ## reliakit-json 1.2.1 - 2026-12-18
 

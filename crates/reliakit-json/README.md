@@ -126,6 +126,7 @@ Parse untrusted input under explicit limits:
 use reliakit_json::{parse_with_limits, JsonLimits};
 
 let limits = JsonLimits::conservative().with_max_depth(16);
+let untrusted_bytes = br#"{"user":"ops"}"#;
 match parse_with_limits(untrusted_bytes, limits) {
     Ok(value) => { /* use it */ }
     Err(err)  => eprintln!("rejected: {err}"), // e.g. "limit exceeded: nesting depth at byte ..."
@@ -264,6 +265,84 @@ against `parse`. Run on an AMD EPYC VM with 6 vCPUs (shared, so small rows
 vary by 20% or more between runs), Ubuntu 24.04, rustc 1.100.1, release
 profile. Source, pinned versions and the command:
 [`bench/partial-json-compare`](https://github.com/satyakwok/reliakit/tree/main/bench/partial-json-compare).
+
+## Using it with an LLM client
+
+LLM client libraries hand over a tool call's arguments as raw JSON text in
+pieces. Feed those pieces to a `PushStreamer` as they come, from any client,
+and show its snapshot from time to time:
+
+```rust
+use reliakit_json::{JsonError, JsonLimits, PushEvent, PushStreamer, to_compact_string};
+
+fn main() -> Result<(), JsonError> {
+    // Raw argument fragments, as a client hands them over.
+    let fragments = [r#"{"path":"notes.md","#, r#""content":"line 1\nli"#, r#"ne 2"}"#];
+
+    let mut streamer = PushStreamer::with_snapshot(JsonLimits::default());
+    let mut since_render = 0;
+    for fragment in fragments {
+        streamer.feed(fragment.as_bytes())?;
+        streamer.advance()?;
+        // Render now and then, not after every fragment.
+        since_render += fragment.len();
+        if since_render >= 16 {
+            if let Some(snapshot) = streamer.snapshot() {
+                println!("so far: {}", to_compact_string(snapshot));
+            }
+            since_render = 0;
+        }
+    }
+
+    // The call ended: invalid or cut-off JSON is an error here.
+    streamer.finish()?;
+    assert_eq!(streamer.advance()?, PushEvent::Eof);
+    let args = streamer.snapshot().and_then(|doc| doc.as_object());
+    let content = args.and_then(|args| args.get("content")).and_then(|c| c.as_str());
+    assert_eq!(content, Some("line 1\nline 2"));
+    Ok(())
+}
+```
+
+A client does not need reliakit-json for this: rig-core, for one, has its own
+`parse_partial_arguments` for display. What `PushStreamer` adds is a strict
+parser that reads each byte a bounded number of times, and a precise error
+(byte offset, line, column, path) from `finish` when the model wrote invalid
+JSON.
+
+Check what your client hands over before feeding it. Some clients give only
+the new fragment (a delta), others the whole argument text so far
+(cumulative), and the same client can do both depending on the adapter or its
+configuration. genai 0.7 is an example: its Anthropic and Bedrock adapters
+send cumulative text, its OpenAI adapter sends cumulative text only when
+`capture_tool_calls` is on and a delta otherwise. Feeding cumulative text as
+if it were a delta repeats data and the parse fails. For cumulative text,
+keep how many bytes were fed and feed only the rest.
+
+### Showing the snapshot
+
+`to_compact_string(snapshot)` gives the arguments received so far as JSON
+text. If the rest of the code wants a `serde_json::Value`, pass that text to
+`serde_json::from_str`. This writes the whole snapshot and parses it again,
+so it is slower than reading the snapshot directly, and too slow to do after
+every token of a large document. For a display refreshed now and then it is
+fine.
+
+Feeding is linear in the document length, but each render writes the whole
+snapshot. Rendering after every delta therefore costs, in total, time that
+grows with the square of the document size. Render on a timer or every few
+KiB instead. Totals for one document of 71,047 bytes (about 71 KB) fed in
+4-byte chunks, rendered with `to_compact_string` (no serde_json):
+
+| Rendering | Renders | Total time |
+|---|---:|---:|
+| After every delta | 17,762 | about 2.45 s |
+| Every 4 KiB | 17 | about 5 ms |
+| None (`feed` + `advance` only) | 0 | about 2.1 ms |
+
+Run on the same machine as the table above (AMD EPYC VM, 6 vCPUs, rustc
+1.100.1, release profile). These numbers measure rendering cost only; they
+are not a comparison with other parsers.
 
 ## Typed encoding
 
