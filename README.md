@@ -1,4 +1,5 @@
-  <img width src="./assets/reliakit-logo.png" alt="Reliakit" width="520">
+<p align="center">
+  <img src="./assets/reliakit-logo.png" alt="Reliakit" width="520">
 </p>
 
 [English](./README.md) | [Bahasa Indonesia](./README.id.md)
