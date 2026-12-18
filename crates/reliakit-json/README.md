@@ -132,8 +132,9 @@ match parse_with_limits(untrusted_bytes, limits) {
 }
 ```
 
-[`parse`] and [`parse_str`] apply [`JsonLimits::new`] (a conservative default)
-automatically; there is no implicitly unlimited entry point.
+[`parse`] and [`parse_str`] apply [`JsonLimits::new`] automatically. It is the
+default profile (`JsonLimits::default()` is the same), looser than
+`JsonLimits::conservative()`. There is no implicitly unlimited entry point.
 
 ## API
 

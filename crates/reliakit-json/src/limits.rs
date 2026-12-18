@@ -25,7 +25,9 @@ pub struct JsonLimits {
 }
 
 impl JsonLimits {
-    /// The default limits: conservative values suitable for untrusted input.
+    /// The default limits, also returned by [`Default`]: moderate values for
+    /// untrusted input. This is not the [`conservative`](Self::conservative)
+    /// profile, which is tighter.
     ///
     /// `1 MiB` input, depth `64`, `256 KiB` per string, `16 KiB` per key,
     /// `256` bytes per number, `100_000` array items / object members,

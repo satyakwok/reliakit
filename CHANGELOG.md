@@ -43,6 +43,9 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   decode while reading instead of after reading the whole input. The error
   order is unchanged: a read error anywhere in the input still wins over a
   header or decode error.
+- `reliakit-json` docs: `JsonLimits::new` and the README no longer call the
+  default profile "conservative", so it is not mistaken for the tighter
+  `JsonLimits::conservative()`. The limits are unchanged.
 
 ### Fixed
 
