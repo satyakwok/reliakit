@@ -22,6 +22,11 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   and only a quoted field that contains `""` gets its own copy. `read_str` is
   now built on it, so there is one parser. On the 1 MiB benchmark `records` reads 299 to 354
   MiB/s and `read_str` 106 to 116 MiB/s (three runs on one machine).
+- `reliakit-json`: a test that feeds tool-call documents (escapes, UTF-8
+  characters of 1 to 4 bytes, nesting, numbers) one byte at a time and checks
+  the `PushStreamer` snapshot at every cut point: it parses again from
+  `to_compact_string`, it never shrinks, and the last one equals `parse`.
+  Library code is unchanged.
 
 ### Changed
 
@@ -38,6 +43,14 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   decode while reading instead of after reading the whole input. The error
   order is unchanged: a read error anywhere in the input still wins over a
   header or decode error.
+- `reliakit-json` docs: `JsonLimits::new` and the README no longer call the
+  default profile "conservative", so it is not mistaken for the tighter
+  `JsonLimits::conservative()`. The limits are unchanged.
+- `reliakit-json` README: a "Using it with an LLM client" section. It feeds
+  raw argument fragments from any client to `PushStreamer`, warns that some
+  clients send cumulative arguments and others deltas, and gives the total
+  cost of rendering the snapshot after every delta against rendering it
+  now and then.
 
 ### Fixed
 
@@ -48,6 +61,9 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
   `String` and `ToString`, from `alloc`. The `primitives` examples now require
   the `std` feature they need (they declared `alloc`). CI runs this
   configuration next to `reliakit-json`. Library code is unchanged.
+- `reliakit-json`: every Rust example in the README now runs as a doctest
+  (with all features on). One of them, "Parse untrusted input under explicit
+  limits", did not compile before: it used an undefined `untrusted_bytes`.
 
 ## reliakit-json 1.2.1 - 2026-12-18
 
