@@ -1,0 +1,3 @@
+/* Without JavaScript the page shows the finished circuit breaker run; the
+   controls that need a script are taken out. */
+.live, .js-only { display: none !important; }
