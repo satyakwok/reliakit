@@ -17,6 +17,8 @@ git-repository-url = "https://github.com/satyakwok/reliakit"
 # Keep quotes and apostrophes as written, so the rules on the "For AI agents"
 # page stay byte-for-byte equal to context7.json.
 smart-punctuation = false
+# The site's colours for the light and navy themes (see reliakit.css).
+additional-css = ["reliakit.css"]
 
 # The examples depend on reliakit crates, which the Rust Playground does not
 # have, and running them would send code to a third-party service.
