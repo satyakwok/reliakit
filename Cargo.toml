@@ -35,7 +35,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/satyakwok/reliakit"
-homepage = "https://satyakwok.dev/projects/reliakit"
+homepage = "https://reliakit.satyakwok.dev"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
