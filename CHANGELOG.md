@@ -36,6 +36,8 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Changed
 
+- Pointed the workspace `homepage` at `https://reliakit.satyakwok.dev`, the
+  site with the documentation.
 - `reliakit-csv` 1.2.0 (not yet released): `read_str` and
   `read_str_with_limits` scan bytes instead of first collecting every
   character with its offset (16 bytes per character), make one allocation per
