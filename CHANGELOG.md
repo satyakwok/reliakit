@@ -10,6 +10,12 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Added
 
+- A landing page at <https://reliakit.satyakwok.dev/>, in English and in
+  Indonesian (`/id/`), built by a std-only generator in `web/` after the
+  mdBook build. Its demo runs `reliakit-circuit`, `reliakit-retry`,
+  `reliakit-ratelimit` and `reliakit-secret` compiled to WebAssembly. Every
+  docs URL stays the same; the docs take the page's colours. Not part of any
+  published crate.
 - An agent skill for coding assistants in `skills/reliakit`
   (`npx skills add satyakwok/reliakit`): which crate to pick, the versions to
   use, reference examples, and `scripts/check_reliakit.py`, a checker for common
