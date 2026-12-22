@@ -1,0 +1,22 @@
+# The site at https://reliakit.satyakwok.dev: a static site generator and the
+# WebAssembly demo it ships. Its own workspace, so nothing here reaches the
+# published crates or the root Cargo.lock. Like the root, it depends only on
+# the standard library and on reliakit crates.
+[workspace]
+members = ["site-gen", "demo"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+# Small WebAssembly for the demo. Applies to site-gen too, which only runs at
+# build time.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

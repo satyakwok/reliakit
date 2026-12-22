@@ -1,0 +1,10 @@
+[package]
+name = "reliakit-site-gen"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+reliakit-site-demo = { path = "../demo" }

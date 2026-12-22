@@ -402,6 +402,48 @@ jobs:
           fi
           echo "OK: Cargo.lock contains only reliakit / reliakit-* packages."
 
+  # web/ is its own workspace (the site generator and the demo module). It
+  # follows the same rules as the crates: no third-party package anywhere in
+  # its lockfile, formatted, and free of Clippy warnings.
+  web:
+    name: Site generator and demo
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust stable with the wasm32 target
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup default stable
+          rustc --version
+
+      - name: Assert web/Cargo.lock has only reliakit packages
+        run: |
+          bad="$(grep '^name = ' Cargo.lock | grep -vE '^name = "reliakit(-[^"]*)?"$' || true)"
+          if [ -n "$bad" ]; then
+            echo "Third-party packages found in web/Cargo.lock:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "OK: web/Cargo.lock contains only reliakit / reliakit-* packages."
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Clippy (demo for wasm32)
+        run: cargo clippy -p reliakit-site-demo --target wasm32-unknown-unknown --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
   skill-examples:
     name: Agent skill examples
     runs-on: ubuntu-latest

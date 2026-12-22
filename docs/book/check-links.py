@@ -7,6 +7,8 @@ Uses only the Python standard library. Fails if:
 - an internal href or src in any HTML page points to a missing file or anchor,
 - a link in llms.txt under <site-url> points to a file that was not built,
 - a page loads a script, stylesheet or font from another host,
+- a canonical or alternate (hreflang) link leaves <site-url> or names a page
+  that was not built,
 - a page still contains an unresolved {{#include}} directive.
 """
 
@@ -18,8 +20,9 @@ from urllib.parse import unquote, urlsplit
 
 
 class Page(HTMLParser):
-    def __init__(self):
+    def __init__(self, site):
         super().__init__()
+        self.site = site
         self.ids = set()
         self.links = []
         self.remote_assets = []
@@ -34,7 +37,15 @@ class Page(HTMLParser):
             value = attrs.get(key)
             if not value:
                 continue
-            if urlsplit(value).scheme or value.startswith("//"):
+            rel = attrs.get("rel", "").split()
+            if tag == "link" and ("canonical" in rel or "alternate" in rel):
+                # Search engines need these absolute; they must name a page
+                # of this site.
+                if value.startswith(self.site):
+                    self.links.append("/" + value[len(self.site):])
+                else:
+                    self.remote_assets.append(value)
+            elif urlsplit(value).scheme or value.startswith("//"):
                 if tag in ("script", "link", "iframe"):
                     self.remote_assets.append(value)
             else:
@@ -49,7 +60,7 @@ def main():
 
     for path in sorted(root.rglob("*.html")):
         text = path.read_text(encoding="utf-8")
-        page = Page()
+        page = Page(site)
         page.feed(text)
         pages[path] = page
         if "{{#" in text:
