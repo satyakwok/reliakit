@@ -5,11 +5,19 @@
 #     rejects incomplete tokens (e.g. `b"tru"`).
 #   - `fo`:  Base32-decoded ASCII shown in the encoding tests (e.g. `// "fo"`).
 #   - `caf`: `café`, the word "café" written with a JSON escape.
+#   - `existant`: part of mdBook's CSS variable `--sidebar-non-existant`,
+#     which docs/book/reliakit.css has to spell the same way.
+#   - `sistem`, `tema`, `tipe`: Indonesian words in the landing page text
+#     (web/site-gen/src/text.rs).
 [default.extend-words]
 tru = "tru"
 fals = "fals"
 fo = "fo"
 caf = "caf"
+existant = "existant"
+sistem = "sistem"
+tema = "tema"
+tipe = "tipe"
 
 # Translated docs are not English prose, so the English dictionary would flag
 # them. Exclude any `*.id.md` (Bahasa Indonesia) file.
