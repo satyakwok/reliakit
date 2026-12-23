@@ -79,6 +79,15 @@ A crash is saved under `fuzz/artifacts/<target>/`. Reproduce it with
 `cargo +nightly fuzz run <target> <file>`, then add a regression test to the
 crate before fixing the bug.
 
+## Landing page
+
+The page at <https://reliakit.satyakwok.dev/> lives in [`web/`](web/), its own
+Cargo workspace that is never published. A std-only generator writes the page
+into the mdBook output, and the demo runs the real crates compiled to
+WebAssembly. The demo crate exports functions by name, so it cannot forbid
+unsafe code; it has no `unsafe` block. See [`web/README.md`](web/README.md)
+for how to build and test it.
+
 ## Guidelines
 
 - Keep each crate focused on its stated purpose. If a change doesn't fit,

@@ -21,12 +21,14 @@ members = [
     "crates/reliakit",
     "benches",
 ]
-# Each has its own workspace and third-party dependencies; see its README.
+# Each has its own workspace; see its README. All but web/ use third-party
+# dependencies.
 exclude = [
     "bench/partial-json-compare",
     "bench/chunk-keyed",
     "examples/chunk-keyed-aes",
     "fuzz",
+    "web",
 ]
 resolver = "3"
 
@@ -35,7 +37,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/satyakwok/reliakit"
-homepage = "https://satyakwok.dev/projects/reliakit"
+homepage = "https://reliakit.satyakwok.dev"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

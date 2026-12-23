@@ -1,9 +1,10 @@
-# Documentation site: an mdBook built from docs/book and served by GitHub Pages
-# at https://reliakit.satyakwok.dev.
+# Documentation site: an mdBook built from docs/book, plus the landing page
+# from web/ (index.html, id/index.html and site/), served by GitHub Pages at
+# https://reliakit.satyakwok.dev.
 #
-# Pull requests only build the book and check its internal links. The site is
-# deployed only by a push to main, through a Pages deployment from Actions (no
-# gh-pages branch).
+# Pull requests build the site, check its internal links and test the landing
+# page in Chromium, Firefox and WebKit. The site is deployed only by a push to
+# main, through a Pages deployment from Actions (no gh-pages branch).
 name: Book
 
 on:
@@ -63,6 +64,19 @@ jobs:
             exit 1
           fi
 
+      - name: Install Rust stable with the wasm32 target
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+          rustc --version
+
+      # Replaces the book's index.html with the landing page and adds id/,
+      # site/, sitemap.xml and robots.txt. Fails if a benchmark figure is
+      # missing from BENCHMARKS.md or the demo module imports anything. The
+      # fixture holds the crates' native results for the browser tests.
+      - name: Build the landing page
+        run: web/build.sh --fixture web/e2e/fixture.json
+
       # The six rules are written out in three places. context7.json is the
       # source; the other two must repeat every rule word for word.
       - name: Check the agent rules match context7.json
@@ -103,6 +117,21 @@ jobs:
           test "$(cat book/html/CNAME)" = "${SITE_URL#https://}"
           test -s book/html/llms.txt
           test -s book/html/llms-full.txt
+          test -s book/html/id/index.html
+          test -s book/html/sitemap.xml
+          test -s book/html/robots.txt
+          grep -q 'rel="canonical" href="https://reliakit.satyakwok.dev/"' book/html/index.html
+
+      # Playwright is a test tool only: it never enters a Cargo manifest.
+      - name: Install Playwright
+        working-directory: web/e2e
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+
+      - name: Test the landing page in three browsers
+        working-directory: web/e2e
+        run: npx playwright test
 
       - name: Upload Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
