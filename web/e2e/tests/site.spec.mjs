@@ -184,3 +184,20 @@ test('Docs link goes to the introduction', async ({ page }) => {
   await page.getByRole('link', { name: 'Docs', exact: true }).click();
   await expect(page).toHaveURL(/\/introduction\.html$/);
 });
+
+for (const { lang, path } of PAGES) {
+  test(`used in srsendd ${path}`, async ({ page }) => {
+    await page.goto(path);
+    const section = page.locator('#used');
+    await expect(section.locator('h2')).toHaveText(lang === 'id' ? 'Dipakai di' : 'Used in');
+    const link = section.locator('.used-item a');
+    await expect(link).toHaveText('srsendd');
+    await expect(link).toHaveAttribute('href', lang === 'id' ? 'https://srsendd.sentrixgroup.id/id/' : 'https://srsendd.sentrixgroup.id/');
+    // A plain link in the same tab: no target, no script, no external image.
+    await expect(link).not.toHaveAttribute('target', /.+/);
+    await expect(section.locator('img, script, iframe')).toHaveCount(0);
+    const crates = await section.locator('.used-crates code').allTextContents();
+    expect(crates).toEqual(['codec', 'derive', 'validate', 'timeout', 'retry', 'backoff', 'bulkhead', 'ratelimit'].map((c) => `reliakit-${c}`));
+    await expect(section.getByText(lang === 'id' ? 'Masih pre-release' : 'It is pre-release')).toBeVisible();
+  });
+}

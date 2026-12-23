@@ -245,6 +245,19 @@ h2 {
   text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 4px;
 }
 .needs a:hover span { text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 4px; }
+.used { border-top: 1px solid var(--line); }
+.used .wrap { padding-top: clamp(40px, 5cqi, 64px); padding-bottom: clamp(40px, 5cqi, 64px); }
+.used-item { margin: 24px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.used-item a {
+  min-height: 44px; display: inline-flex; align-items: center; font: 700 20px/1.2 var(--head);
+  color: var(--ink); text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 5px;
+}
+.used-item span { flex: 1 1 280px; color: var(--soft); }
+.used-crates { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; color: var(--soft); }
+.used-crates a {
+  display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-size: 14px;
+  text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 4px;
+}
 .band { background: var(--band); }
 .split { display: flex; flex-wrap: wrap; gap: 40px 72px; }
 .split > div { flex: 1 1 400px; min-width: 0; }

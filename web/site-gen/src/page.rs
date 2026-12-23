@@ -4,7 +4,7 @@
 //! `grid_css`, and the script sets the rest through the CSSOM.
 
 use crate::demo::{self, CIRCUIT_DOWN, END, Kind, STEP};
-use crate::text::{NEED_CRATES, Text};
+use crate::text::{NEED_CRATES, Text, USED_CRATES};
 use std::fmt::Write as _;
 
 pub const SITE: &str = "https://reliakit.satyakwok.dev";
@@ -422,6 +422,26 @@ pub fn render(t: &Text, bench: &[String; 5], css: &str, js: &str) -> String {
 
     let _ = write!(
         h,
+        r#"<section class="used" id="used" aria-labelledby="used-h"><div class="wrap">
+<h2 id="used-h">{}</h2>
+<p class="used-item"><a href="{}">{}</a><span>{}</span></p>
+<p class="used-crates"><span>{}</span>"#,
+        esc(t.used),
+        esc(t.used_url),
+        esc(t.used_name),
+        esc(t.used_text),
+        esc(t.used_crates)
+    );
+    for krate in USED_CRATES {
+        let _ = write!(
+            h,
+            r#" <a href="https://docs.rs/reliakit-{krate}"><code>reliakit-{krate}</code></a>"#
+        );
+    }
+    h += "</p>\n</div></section>\n";
+
+    let _ = write!(
+        h,
         r#"<section class="band" aria-labelledby="check-h"><div class="wrap split">
 <div>
 <h2 id="check-h">{check}</h2>
@@ -526,5 +546,30 @@ mod tests {
         assert!(css.contains(".at14{left:100.0000%}"));
         assert!(css.contains(".w14{width:100.0000%}"));
         assert!(css.contains(".down-circuit{left:10.7143%;width:50.0000%}"));
+    }
+
+    #[test]
+    fn the_used_in_section_links_srsendd_in_both_languages() {
+        for (t, url) in [
+            (&crate::text::EN, "https://srsendd.sentrixgroup.id/\""),
+            (&crate::text::ID, "https://srsendd.sentrixgroup.id/id/\""),
+        ] {
+            let html = render(
+                t,
+                &[
+                    "".to_string(),
+                    "".to_string(),
+                    "".to_string(),
+                    "".to_string(),
+                    "".to_string(),
+                ],
+                "",
+                "",
+            );
+            assert!(html.contains(&format!("<a href=\"{url}")), "{}", t.lang);
+            for krate in USED_CRATES {
+                assert!(html.contains(&format!("https://docs.rs/reliakit-{krate}\"><code>")));
+            }
+        }
     }
 }
