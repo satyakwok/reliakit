@@ -247,16 +247,29 @@ h2 {
 .needs a:hover span { text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 4px; }
 .used { border-top: 1px solid var(--line); }
 .used .wrap { padding-top: clamp(40px, 5cqi, 64px); padding-bottom: clamp(40px, 5cqi, 64px); }
-.used-item { margin: 24px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
-.used-item a {
-  min-height: 44px; display: inline-flex; align-items: center; font: 700 20px/1.2 var(--head);
-  color: var(--ink); text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 5px;
+/* One link per project: the mark in a dark tile, then name, sentence and
+   address. The tile is dark in both themes, as the mark is drawn for it. */
+.used-list { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 24px; }
+.used-card { display: flex; align-items: center; gap: 32px; color: var(--ink); text-decoration: none; }
+.used-tile {
+  flex: none; display: grid; place-items: center; width: 112px; height: 112px;
+  background: #0b0b0b; border: 1px solid var(--line); border-radius: 0;
 }
-.used-item span { flex: 1 1 280px; color: var(--soft); }
-.used-crates { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; color: var(--soft); }
-.used-crates a {
-  display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-size: 14px;
+.used-mark { display: block; width: 70px; height: 70px; }
+.used-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.used-name { font: 700 32px/1.1 var(--head); letter-spacing: -0.02em; }
+.used-text { font-size: 18px; color: var(--soft); overflow-wrap: anywhere; }
+.used-address {
+  font-weight: 500; overflow-wrap: anywhere;
   text-decoration: underline; text-decoration-color: #ff8a00; text-underline-offset: 4px;
+}
+.used-card:hover .used-address { text-decoration-thickness: 2px; }
+@media (max-width: 599px) {
+  .used-card { align-items: flex-start; gap: 18px; }
+  .used-tile { width: 72px; height: 72px; }
+  .used-mark { width: 45px; height: 45px; }
+  .used-name { font-size: 24px; }
+  .used-text { font-size: 16px; }
 }
 .band { background: var(--band); }
 .split { display: flex; flex-wrap: wrap; gap: 40px 72px; }

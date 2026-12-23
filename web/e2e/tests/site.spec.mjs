@@ -185,19 +185,141 @@ test('Docs link goes to the introduction', async ({ page }) => {
   await expect(page).toHaveURL(/\/introduction\.html$/);
 });
 
+const USED = {
+  en: {
+    heading: 'Used in',
+    href: 'https://srsendd.sentrixgroup.id/',
+    text: 'Send files straight from one device to another. Open source, still in testing.',
+  },
+  id: {
+    heading: 'Dipakai di',
+    href: 'https://srsendd.sentrixgroup.id/id/',
+    text: 'Kirim file langsung antar perangkat. Open source, masih tahap uji.',
+  },
+};
+
+// Doubles the text size inside an element, as 200% text-only zoom would,
+// through the CSSOM (allowed by the page's CSP).
+async function doubleText(page, selector) {
+  await page.evaluate((sel) => {
+    const els = [document.querySelector(sel), ...document.querySelectorAll(`${sel} *`)];
+    const sizes = els.map((el) => {
+      const cs = getComputedStyle(el);
+      return [parseFloat(cs.fontSize), cs.lineHeight];
+    });
+    els.forEach((el, k) => {
+      const [size, line] = sizes[k];
+      el.style.fontSize = `${size * 2}px`;
+      if (line.endsWith('px')) el.style.lineHeight = `${parseFloat(line) * 2}px`;
+    });
+  }, selector);
+}
+
+async function noSidewaysScroll(page) {
+  const { scroll, inner, past } = await page.evaluate(() => ({
+    scroll: document.scrollingElement.scrollWidth,
+    inner: window.innerWidth,
+    past: [...document.querySelectorAll('#used, #used *')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && (r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5)).length,
+  }));
+  expect(scroll).toBeLessThanOrEqual(inner);
+  expect(past).toBe(0);
+}
+
 for (const { lang, path } of PAGES) {
-  test(`used in srsendd ${path}`, async ({ page }) => {
+  test(`used in: one link to srsendd ${path}`, async ({ page }) => {
+    const hosts = new Set();
+    page.on('request', (r) => hosts.add(new URL(r.url()).host));
     await page.goto(path);
+    await ready(page);
     const section = page.locator('#used');
-    await expect(section.locator('h2')).toHaveText(lang === 'id' ? 'Dipakai di' : 'Used in');
-    const link = section.locator('.used-item a');
-    await expect(link).toHaveText('srsendd');
-    await expect(link).toHaveAttribute('href', lang === 'id' ? 'https://srsendd.sentrixgroup.id/id/' : 'https://srsendd.sentrixgroup.id/');
-    // A plain link in the same tab: no target, no script, no external image.
+    const want = USED[lang];
+    await expect(section.locator('h2')).toHaveText(want.heading);
+    await expect(section.locator('ul.used-list > li')).toHaveCount(1);
+    const link = section.locator('a');
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute('href', want.href);
     await expect(link).not.toHaveAttribute('target', /.+/);
-    await expect(section.locator('img, script, iframe')).toHaveCount(0);
-    const crates = await section.locator('.used-crates code').allTextContents();
-    expect(crates).toEqual(['codec', 'derive', 'validate', 'timeout', 'retry', 'backoff', 'bulkhead', 'ratelimit'].map((c) => `reliakit-${c}`));
-    await expect(section.getByText(lang === 'id' ? 'Masih pre-release' : 'It is pre-release')).toBeVisible();
+    await expect(link.locator('.used-name')).toHaveText('srsendd');
+    await expect(link.locator('.used-text')).toHaveText(want.text);
+    await expect(link.locator('.used-address')).toHaveText('srsendd.sentrixgroup.id');
+    await expect(link.locator('svg.used-mark')).toHaveAttribute('aria-hidden', 'true');
+    // No crate list, no image file, nothing loaded from another host.
+    await expect(section.locator('.used-crates, code, a[href*="docs.rs"]')).toHaveCount(0);
+    await expect(section.locator('img, image, use, script, iframe, [style]')).toHaveCount(0);
+    expect([...hosts]).toEqual([new URL(page.url()).host]);
+  });
+}
+
+test('used in: the link shows its focus', async ({ page, browserName }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('#crates li:last-child a').focus();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  const link = page.locator('#used a');
+  await expect(link).toBeFocused();
+  const focus = await link.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { visible: el.matches(':focus-visible'), style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
+  });
+  expect(focus.visible).toBe(true);
+  expect(focus.style).not.toBe('none');
+  expect(focus.width).toBeGreaterThanOrEqual(2);
+});
+
+test('used in: desktop and phone sizes', async ({ page }) => {
+  const measure = () => page.evaluate(() => {
+    const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const tile = r('.used-tile');
+    const mark = r('.used-mark');
+    const body = r('.used-body');
+    const text = document.querySelector('.used-text');
+    return {
+      tile: [tile.width, tile.height],
+      mark: [mark.width, mark.height],
+      gap: body.left - tile.right,
+      middle: Math.abs((tile.top + tile.bottom) / 2 - (body.top + body.bottom) / 2),
+      top: Math.abs(tile.top - body.top),
+      bg: getComputedStyle(document.querySelector('.used-tile')).backgroundColor,
+      textLines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)),
+    };
+  });
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const path of ['/', '/id/']) {
+      await page.goto(path);
+      await ready(page);
+      const d = await measure();
+      expect(d.tile).toEqual([112, 112]);
+      expect(d.mark).toEqual([70, 70]);
+      expect(d.gap).toBeCloseTo(32, 0);
+      expect(d.middle).toBeLessThan(1);
+      expect(d.bg).toBe('rgb(11, 11, 11)');
+      expect(d.textLines).toBe(1);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/id/');
+    await ready(page);
+    const p = await measure();
+    expect(p.tile).toEqual([72, 72]);
+    expect(p.mark).toEqual([45, 45]);
+    expect(p.gap).toBeCloseTo(18, 0);
+    expect(p.top).toBeLessThan(1);
+    expect(p.bg).toBe('rgb(11, 11, 11)');
+  }
+});
+
+for (const width of [320, 1280]) {
+  test(`used in: no sideways scroll at ${width} px, also with 200% text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/', '/id/']) {
+      await page.goto(path);
+      await ready(page);
+      await noSidewaysScroll(page);
+      await doubleText(page, '#used');
+      await noSidewaysScroll(page);
+    }
   });
 }

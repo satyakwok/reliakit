@@ -40,10 +40,6 @@ pub struct Text {
     pub log_title: &'static str,
     pub need: &'static str,
     pub used: &'static str,
-    pub used_name: &'static str,
-    pub used_text: &'static str,
-    pub used_crates: &'static str,
-    pub used_url: &'static str,
     pub check: &'static str,
     pub check_text: &'static str,
     pub bench_note: &'static str,
@@ -115,10 +111,6 @@ pub const EN: Text = Text {
     log_title: "your log file",
     need: "What do you need to do?",
     used: "Used in",
-    used_name: "srsendd",
-    used_text: "A peer-to-peer file transfer tool from the same maker. It is pre-release.",
-    used_crates: "Uses",
-    used_url: "https://srsendd.sentrixgroup.id/",
     check: "Check it yourself.",
     check_text: "CI fails the build if a third-party crate ever appears, and every crate forbids unsafe code. The JSON, CSV and chunking crates are fuzzed.",
     bench_note: "One run on one developer machine. Run the benchmark for numbers from yours.",
@@ -216,10 +208,6 @@ pub const ID: Text = Text {
     log_title: "file log kamu",
     need: "Kamu perlu apa?",
     used: "Dipakai di",
-    used_name: "srsendd",
-    used_text: "Alat transfer file peer-to-peer dari pembuat yang sama. Masih pre-release.",
-    used_crates: "Memakai",
-    used_url: "https://srsendd.sentrixgroup.id/id/",
     check: "Cek sendiri.",
     check_text: "CI menggagalkan build kalau ada crate pihak ketiga, dan semua crate melarang kode unsafe. Crate JSON, CSV, dan chunking diuji dengan fuzzing.",
     bench_note: "Satu kali jalan di satu komputer developer. Jalankan benchmark untuk angka di komputermu.",
@@ -286,17 +274,36 @@ pub const ID: Text = Text {
     s_secret: "Secret dicetak sebagai [REDACTED] di Debug dan Display. Membaca isinya harus lewat expose_secret().",
 };
 
-/// The reliakit crates srsendd depends on, as in its Cargo.toml.
-pub const USED_CRATES: [&str; 8] = [
-    "codec",
-    "derive",
-    "validate",
-    "timeout",
-    "retry",
-    "backoff",
-    "bulkhead",
-    "ratelimit",
-];
+/// A project that uses reliakit, shown under "Used in". Adding a project is
+/// one more entry in `USED_IN`.
+pub struct Project {
+    /// The project's name.
+    pub name: &'static str,
+    /// The address as shown, without the scheme.
+    pub address: &'static str,
+    /// The project's mark as inline SVG with a `viewBox`, no size, no style
+    /// and no external reference. The page adds `aria-hidden` and its class.
+    pub logo: &'static str,
+    /// One sentence and the link, in English.
+    pub en: (&'static str, &'static str),
+    /// One sentence and the link, in Indonesian.
+    pub id: (&'static str, &'static str),
+}
+
+/// The projects listed under "Used in".
+pub const USED_IN: [Project; 1] = [Project {
+    name: "srsendd",
+    address: "srsendd.sentrixgroup.id",
+    logo: r##"<svg viewBox="0 0 5 5" shape-rendering="crispEdges"><path fill="#8f7448" d="M0 2h1v1h-1zM2 4h1v1h-1z"/><path fill="#d4b483" d="M3 1h1v1h-1zM1 2h2v1h-2zM4 2h1v1h-1zM3 3h1v1h-1z"/><path fill="#ecdcc0" d="M2 0h1v1h-1zM3 2h1v1h-1z"/></svg>"##,
+    en: (
+        "Send files straight from one device to another. Open source, still in testing.",
+        "https://srsendd.sentrixgroup.id/",
+    ),
+    id: (
+        "Kirim file langsung antar perangkat. Open source, masih tahap uji.",
+        "https://srsendd.sentrixgroup.id/id/",
+    ),
+}];
 
 /// The crate behind each entry of `needs`.
 pub const NEED_CRATES: [&str; 14] = [

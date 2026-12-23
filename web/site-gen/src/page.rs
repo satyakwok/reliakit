@@ -4,7 +4,7 @@
 //! `grid_css`, and the script sets the rest through the CSSOM.
 
 use crate::demo::{self, CIRCUIT_DOWN, END, Kind, STEP};
-use crate::text::{NEED_CRATES, Text, USED_CRATES};
+use crate::text::{NEED_CRATES, Text, USED_IN};
 use std::fmt::Write as _;
 
 pub const SITE: &str = "https://reliakit.satyakwok.dev";
@@ -299,6 +299,33 @@ fn panel(t: &Text) -> String {
     h
 }
 
+/// The "Used in" section: a list with one link per project, its mark in a
+/// tile on the left, and its name, sentence and address on the right.
+fn used_in(t: &Text) -> String {
+    let mut h = format!(
+        "<section class=\"used\" id=\"used\" aria-labelledby=\"used-h\"><div class=\"wrap\">\n<h2 id=\"used-h\">{}</h2>\n<ul class=\"used-list\">",
+        esc(t.used)
+    );
+    for p in &USED_IN {
+        let (text, url) = if t.lang == "id" { p.id } else { p.en };
+        let logo = p.logo.replacen(
+            "<svg ",
+            "<svg class=\"used-mark\" aria-hidden=\"true\" focusable=\"false\" ",
+            1,
+        );
+        let _ = write!(
+            h,
+            r#"<li><a class="used-card" href="{}"><span class="used-tile">{logo}</span><span class="used-body"><span class="used-name">{}</span><span class="used-text">{}</span><span class="used-address">{}</span></span></a></li>"#,
+            esc(url),
+            esc(p.name),
+            esc(text),
+            esc(p.address)
+        );
+    }
+    h += "</ul>\n</div></section>\n";
+    h
+}
+
 /// Renders one language page.
 pub fn render(t: &Text, bench: &[String; 5], css: &str, js: &str) -> String {
     let url = format!("{SITE}{}", t.path);
@@ -420,25 +447,7 @@ pub fn render(t: &Text, bench: &[String; 5], css: &str, js: &str) -> String {
     }
     h += "</ul>\n</div></section>\n";
 
-    let _ = write!(
-        h,
-        r#"<section class="used" id="used" aria-labelledby="used-h"><div class="wrap">
-<h2 id="used-h">{}</h2>
-<p class="used-item"><a href="{}">{}</a><span>{}</span></p>
-<p class="used-crates"><span>{}</span>"#,
-        esc(t.used),
-        esc(t.used_url),
-        esc(t.used_name),
-        esc(t.used_text),
-        esc(t.used_crates)
-    );
-    for krate in USED_CRATES {
-        let _ = write!(
-            h,
-            r#" <a href="https://docs.rs/reliakit-{krate}"><code>reliakit-{krate}</code></a>"#
-        );
-    }
-    h += "</p>\n</div></section>\n";
+    h += &used_in(t);
 
     let _ = write!(
         h,
@@ -548,28 +557,60 @@ mod tests {
         assert!(css.contains(".down-circuit{left:10.7143%;width:50.0000%}"));
     }
 
+    /// The "Used in" section of a rendered page.
+    fn used_section(html: &str) -> &str {
+        let start = html.find("<section class=\"used\"").expect("used section");
+        let end = start + html[start..].find("</section>").expect("section end");
+        &html[start..end]
+    }
+
     #[test]
     fn the_used_in_section_links_srsendd_in_both_languages() {
-        for (t, url) in [
-            (&crate::text::EN, "https://srsendd.sentrixgroup.id/\""),
-            (&crate::text::ID, "https://srsendd.sentrixgroup.id/id/\""),
+        let bench: [String; 5] = Default::default();
+        for (t, heading, url, text) in [
+            (
+                &crate::text::EN,
+                "Used in",
+                "https://srsendd.sentrixgroup.id/",
+                "Send files straight from one device to another. Open source, still in testing.",
+            ),
+            (
+                &crate::text::ID,
+                "Dipakai di",
+                "https://srsendd.sentrixgroup.id/id/",
+                "Kirim file langsung antar perangkat. Open source, masih tahap uji.",
+            ),
         ] {
-            let html = render(
-                t,
-                &[
-                    "".to_string(),
-                    "".to_string(),
-                    "".to_string(),
-                    "".to_string(),
-                    "".to_string(),
-                ],
-                "",
-                "",
+            let html = render(t, &bench, "", "");
+            let used = used_section(&html);
+            assert!(used.contains(&format!(">{heading}</h2>")), "{}", t.lang);
+            assert!(used.contains(r#"<ul class="used-list"><li><a class="used-card""#));
+            assert_eq!(used.matches("<a ").count(), 1, "one link per project");
+            assert!(used.contains(&format!(r#"href="{url}""#)), "{}", t.lang);
+            assert!(used.contains(r#"<span class="used-name">srsendd</span>"#));
+            assert!(used.contains(&format!(r#"<span class="used-text">{text}</span>"#)));
+            assert!(used.contains(r#"<span class="used-address">srsendd.sentrixgroup.id</span>"#));
+        }
+    }
+
+    #[test]
+    fn the_used_in_section_has_no_crate_list_and_no_external_image() {
+        let html = render(&crate::text::EN, &Default::default(), "", "");
+        let used = used_section(&html);
+        assert!(
+            !used.contains("used-crates") && !used.contains("docs.rs") && !used.contains("<code")
+        );
+        assert!(!used.contains("<img") && !used.contains("<image") && !used.contains("src="));
+        assert!(!used.contains("style") && !used.contains("xlink:href"));
+        assert!(used.contains(
+            r#"<svg class="used-mark" aria-hidden="true" focusable="false" viewBox="0 0 5 5""#
+        ));
+        for p in &USED_IN {
+            assert!(
+                p.logo.starts_with("<svg ") && p.logo.ends_with("</svg>"),
+                "{}",
+                p.name
             );
-            assert!(html.contains(&format!("<a href=\"{url}")), "{}", t.lang);
-            for krate in USED_CRATES {
-                assert!(html.contains(&format!("https://docs.rs/reliakit-{krate}\"><code>")));
-            }
         }
     }
 }
