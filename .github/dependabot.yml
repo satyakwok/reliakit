@@ -25,6 +25,12 @@ updates:
     ignore:
       # Removed in favor of plain rustup shell commands; do not re-introduce.
       - dependency-name: "dtolnay/rust-toolchain"
+    groups:
+      # CodeQL fails when its init, analyze and upload-sarif steps differ in
+      # version, so they are bumped together.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   - package-ecosystem: "cargo"
     directory: "/fuzz"
