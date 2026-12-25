@@ -571,13 +571,13 @@ mod tests {
             (
                 &crate::text::EN,
                 "Used in",
-                "https://srsendd.sentrixgroup.id/",
+                "https://srsendd.com/",
                 "Send files straight from one device to another. Open source, still in testing.",
             ),
             (
                 &crate::text::ID,
                 "Dipakai di",
-                "https://srsendd.sentrixgroup.id/id/",
+                "https://srsendd.com/id/",
                 "Kirim file langsung antar perangkat. Open source, masih tahap uji.",
             ),
         ] {
@@ -589,7 +589,7 @@ mod tests {
             assert!(used.contains(&format!(r#"href="{url}""#)), "{}", t.lang);
             assert!(used.contains(r#"<span class="used-name">srsendd</span>"#));
             assert!(used.contains(&format!(r#"<span class="used-text">{text}</span>"#)));
-            assert!(used.contains(r#"<span class="used-address">srsendd.sentrixgroup.id</span>"#));
+            assert!(used.contains(r#"<span class="used-address">srsendd.com</span>"#));
         }
     }
 
