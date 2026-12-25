@@ -293,15 +293,15 @@ pub struct Project {
 /// The projects listed under "Used in".
 pub const USED_IN: [Project; 1] = [Project {
     name: "srsendd",
-    address: "srsendd.sentrixgroup.id",
+    address: "srsendd.com",
     logo: r##"<svg viewBox="0 0 5 5" shape-rendering="crispEdges"><path fill="#8f7448" d="M0 2h1v1h-1zM2 4h1v1h-1z"/><path fill="#d4b483" d="M3 1h1v1h-1zM1 2h2v1h-2zM4 2h1v1h-1zM3 3h1v1h-1z"/><path fill="#ecdcc0" d="M2 0h1v1h-1zM3 2h1v1h-1z"/></svg>"##,
     en: (
         "Send files straight from one device to another. Open source, still in testing.",
-        "https://srsendd.sentrixgroup.id/",
+        "https://srsendd.com/",
     ),
     id: (
         "Kirim file langsung antar perangkat. Open source, masih tahap uji.",
-        "https://srsendd.sentrixgroup.id/id/",
+        "https://srsendd.com/id/",
     ),
 }];
 

@@ -188,12 +188,12 @@ test('Docs link goes to the introduction', async ({ page }) => {
 const USED = {
   en: {
     heading: 'Used in',
-    href: 'https://srsendd.sentrixgroup.id/',
+    href: 'https://srsendd.com/',
     text: 'Send files straight from one device to another. Open source, still in testing.',
   },
   id: {
     heading: 'Dipakai di',
-    href: 'https://srsendd.sentrixgroup.id/id/',
+    href: 'https://srsendd.com/id/',
     text: 'Kirim file langsung antar perangkat. Open source, masih tahap uji.',
   },
 };
@@ -243,7 +243,7 @@ for (const { lang, path } of PAGES) {
     await expect(link).not.toHaveAttribute('target', /.+/);
     await expect(link.locator('.used-name')).toHaveText('srsendd');
     await expect(link.locator('.used-text')).toHaveText(want.text);
-    await expect(link.locator('.used-address')).toHaveText('srsendd.sentrixgroup.id');
+    await expect(link.locator('.used-address')).toHaveText('srsendd.com');
     await expect(link.locator('svg.used-mark')).toHaveAttribute('aria-hidden', 'true');
     // No crate list, no image file, nothing loaded from another host.
     await expect(section.locator('.used-crates, code, a[href*="docs.rs"]')).toHaveCount(0);
