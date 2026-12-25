@@ -62,6 +62,7 @@ workspace tag such as `vMAJOR.MINOR.PATCH` or a crate-specific tag such as
 
 ### Fixed
 
+- Every published crate ships LICENSE in its package; CI checks it.
 - `reliakit-collections`, `reliakit-primitives`, `reliakit-secret` and
   `reliakit-validate`: the tests build and pass with `--no-default-features
   --features alloc`. The test modules of `BoundedMap`, `BoundedSet` and
