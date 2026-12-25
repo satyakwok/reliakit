@@ -42,6 +42,21 @@ jobs:
             ${{ runner.os }}-cargo-${{ github.job }}-
             ${{ runner.os }}-cargo-
 
+      - name: Check every publishable crate packages a LICENSE
+        run: |
+          set -euo pipefail
+          missing=0
+          for crate in $(cargo metadata --no-deps --format-version 1 --locked \
+              | jq -r '.packages[] | select(.publish == null or (.publish | length) > 0) | .name'); do
+            if cargo package --list --locked -p "$crate" | grep -qx LICENSE; then
+              echo "ok: $crate"
+            else
+              echo "::error::$crate has no LICENSE in its package"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Verify reliakit-primitives package
         run: cargo publish -p reliakit-primitives --dry-run --locked
 
